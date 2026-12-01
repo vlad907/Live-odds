@@ -1,7 +1,8 @@
 // Desktop host: runs the data server, a control window, and one offscreen
 // renderer per enabled layout. Each renderer's frames are pushed out as an NDI source.
 import path from 'node:path';
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from 'electron';
 import grandi, { FourCC, FrameType } from 'grandi';
 import { startServer } from '../server/server.js';
 
@@ -162,7 +163,75 @@ async function reconcile(settings) {
   }
 }
 
-app.whenReady().then(async () => {
+// ---------------------------------------------------------------------------
+// App lifecycle: single instance, tray, run at login, hidden start.
+// ---------------------------------------------------------------------------
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ICON = path.join(here, '..', 'assets', 'icon.png');
+// Launched by the OS at login → stay in the tray and just broadcast.
+const startHidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAtLogin;
+
+let control = null;
+let tray = null;
+let quitting = false;
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showControl());
+  app.whenReady().then(boot);
+}
+
+function showControl() {
+  if (!control) return;
+  if (control.isMinimized()) control.restore();
+  control.show();
+  control.focus();
+}
+
+function applyLoginItem(enabled) {
+  // Only register the packaged app; registering the dev Electron binary would be wrong.
+  if (!app.isPackaged || process.env.LIVE_ODDS_NO_LOGIN_ITEM) return;
+  app.setLoginItemSettings({ openAtLogin: !!enabled, args: ['--hidden'] });
+}
+
+function buildTray(server) {
+  const img = nativeImage.createFromPath(ICON).resize({ width: process.platform === 'darwin' ? 18 : 16 });
+  tray = new Tray(img);
+  tray.setToolTip('Live Odds — NDI broadcasting');
+  const refresh = () => {
+    const s = server.settings.get();
+    const lines = Object.keys(SIZES).map((k) => {
+      const st = outputs[k]?.status();
+      const label = k === 'landscape' ? '16:9' : '9:16';
+      if (!s.outputs[k].enabled) return { label: `${label}: off`, enabled: false };
+      return { label: `${label}: "${s.outputs[k].ndiName}" · ${st?.connections ?? 0} receiver(s)`, enabled: false };
+    });
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: 'Open control panel', click: showControl },
+        { label: 'Open control panel in browser', click: () => shell.openExternal(`http://127.0.0.1:${PORT}/control/`) },
+        { type: 'separator' },
+        ...lines,
+        { type: 'separator' },
+        {
+          label: 'Start at login',
+          type: 'checkbox',
+          checked: !!s.runAtLogin,
+          enabled: app.isPackaged,
+          click: (item) => server.settings.update({ runAtLogin: item.checked }),
+        },
+        { label: 'Quit (stops NDI)', click: () => { quitting = true; app.quit(); } },
+      ]),
+    );
+  };
+  refresh();
+  setInterval(refresh, 5000);
+  tray.on('click', showControl);
+  tray.on('double-click', showControl);
+}
+
+async function boot() {
   if (!grandi.isSupportedCPU()) {
     dialog.showErrorBox('NDI unavailable', 'This CPU is not supported by the NDI SDK. Graphics will still be served over HTTP.');
   }
@@ -184,15 +253,23 @@ app.whenReady().then(async () => {
   let chain = Promise.resolve();
   const queue = (s) => (chain = chain.then(() => reconcile(s)).catch((e) => console.error(e)));
   server.settings.on('change', queue);
+  server.settings.on('change', (s) => applyLoginItem(s.runAtLogin));
   queue(server.settings.get());
+  applyLoginItem(server.settings.get().runAtLogin);
 
   // Push receiver counts / fps to the GUI.
   setInterval(() => server.broadcast(), 2000);
 
-  const control = new BrowserWindow({
+  buildTray(server);
+  if (process.platform === 'darwin' && startHidden) app.dock?.hide();
+
+  control = new BrowserWindow({
     width: 1500,
     height: 960,
     title: 'Live Odds Control',
+    icon: ICON,
+    show: !startHidden,
+    autoHideMenuBar: true,
     backgroundColor: '#0a0f1c',
   });
   control.loadURL(`http://127.0.0.1:${PORT}/control/`);
@@ -200,9 +277,19 @@ app.whenReady().then(async () => {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  control.on('closed', () => app.quit());
-});
+  // Closing the window keeps broadcasting in the tray; quit from the tray menu.
+  control.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    control.hide();
+  });
+  control.on('show', () => process.platform === 'darwin' && app.dock?.show());
+}
 
 app.on('before-quit', () => {
+  quitting = true;
   for (const o of Object.values(outputs)) o.stop();
 });
+// Offscreen renderers keep the app alive; never quit just because windows closed.
+app.on('window-all-closed', () => {});
+app.on('activate', showControl);

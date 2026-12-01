@@ -5,19 +5,60 @@ lines (spread, total, moneyline), lets an operator pick what goes on air from a
 control GUI, and sends the animated ticker over the network as **NDI** sources in
 **16:9 (1920×1080)** and **9:16 (1080×1920)**.
 
-## Quick start
+## Install (Windows)
+
+1. Run `LiveOdds-Setup-<version>.exe` and approve the admin prompt. It installs
+   in one click, with no questions asked.
+2. The app starts right away and puts an icon in the system tray.
+
+What the installer sets up:
+
+- **Starts at every login**, hidden in the tray, broadcasting straight away.
+  You can turn this off under *NDI outputs → Start automatically at login* or in
+  the tray menu.
+- **Windows Firewall rule** ("Live Odds NDI") so NDI receivers on the network
+  can connect. The uninstaller removes it.
+- Desktop and Start-menu shortcuts. Closing the control window does **not** stop
+  the streams; use the tray menu → *Quit* for that.
+
+The installer isn't code-signed, so Windows SmartScreen may show "Windows
+protected your PC". Click *More info → Run anyway*.
+
+## Receiving the stream
+
+The app broadcasts two NDI sources on the LAN:
+
+- `<PC NAME> (Live Odds 16x9)`: 1920×1080
+- `<PC NAME> (Live Odds 9x16)`: 1080×1920
+
+Any NDI receiver on the same network can pull them directly. You don't need OBS
+or any other software on the sending PC. Examples: NDI Studio Monitor (free, in
+NDI Tools), hardware NDI decoders, NDI-enabled displays, PTZ/switcher inputs,
+vMix or TriCaster. Both outputs can be turned off or renamed in the control
+panel.
+
+The control panel can be opened from the tray icon, or from any device on the
+LAN at `http://<pc-ip>:4777/control/`.
+
+## Building the installer
+
+Windows installer (works from macOS or Windows):
+
+```bash
+npm install
+npm run dist:win     # -> dist/LiveOdds-Setup-<version>.exe
+```
+
+GitHub Actions also builds it on Windows. Run the *Build installers* workflow
+from the Actions tab, or push a tag (`git tag v1.0.1 && git push --tags`) to
+attach the installer to a Release.
+
+## Development
 
 ```bash
 npm install
 npm start
 ```
-
-`npm start` opens the **control window** and starts the NDI sender for each
-enabled layout. In vMix, OBS (with the NDI plugin), TriCaster, NDI Studio Monitor
-and so on, look for sources named `<COMPUTER> (Live Odds 16x9)` / `(Live Odds 9x16)`.
-
-The control panel can also be opened from any device on the LAN at
-`http://<this-machine-ip>:4777/control/`. The address appears in the panel's header.
 
 ## What's on screen
 
@@ -74,7 +115,9 @@ a snapshot of each. If discovery finds nothing, set `NDI_IPS` to the sender's IP
 ## Layout
 
 ```
-electron/main.js       desktop host: control window + offscreen renderers → NDI (grandi)
+electron/main.js       desktop host: tray, run-at-login, offscreen renderers → NDI (grandi)
+build/installer.nsh    Windows installer extras (firewall rule, cleanup)
+scripts/               icon generator, NDI binary fetcher, NDI output checker
 server/server.js       Express + WebSocket API (state, settings)
 server/odds-service.js polling, normalization, line-movement tracking, demo mode
 server/settings.js     persisted settings (Electron userData/settings.json, or ./data)

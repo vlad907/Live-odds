@@ -12,9 +12,10 @@ export const DEFAULT_SETTINGS = {
   includeFinal: false,
   onlyWithOdds: true,
   demoMode: false,
+  runAtLogin: true, // desktop app registers itself to start (hidden, in the tray) at login
   outputs: {
     landscape: { enabled: true, ndiName: 'Live Odds 16x9', fps: 30 },
-    portrait: { enabled: false, ndiName: 'Live Odds 9x16', fps: 30 },
+    portrait: { enabled: true, ndiName: 'Live Odds 9x16', fps: 30 },
   },
   display: {
     title: 'LIVE ODDS',
