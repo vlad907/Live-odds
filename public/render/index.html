@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Odds Renderer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="render.css">
+</head>
+<body>
+  <div id="stage" class="landscape theme-neon">
+    <div class="bg"><div class="bg-grid"></div><div class="bg-sweep"></div></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="live-dot"></span>
+        <div class="brand-text">
+          <div class="title" id="title">LIVE ODDS</div>
+          <div class="subtitle" id="subtitle"></div>
+        </div>
+      </div>
+      <div class="league-pills" id="leaguePills"></div>
+      <div class="clock-wrap">
+        <div class="clock" id="clock"></div>
+        <div class="provider" id="provider"></div>
+      </div>
+    </header>
+
+    <div class="pager"><div class="pager-fill" id="pagerFill"></div><div class="pager-label" id="pagerLabel"></div></div>
+
+    <main class="board" id="board">
+      <div class="track" id="track"></div>
+      <div class="empty" id="empty">
+        <div class="empty-title">No games to show</div>
+        <div class="empty-sub">Check the selected leagues and TV channels in the control panel</div>
+      </div>
+    </main>
+
+    <footer class="crawl" id="crawl">
+      <div class="crawl-label"><span>ODDS</span></div>
+      <div class="crawl-viewport"><div class="crawl-track" id="crawlTrack"></div></div>
+    </footer>
+  </div>
+  <script src="render.js"></script>
+</body>
+</html>

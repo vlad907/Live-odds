@@ -1,0 +1,72 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+
+export const DEFAULT_SETTINGS = {
+  leagues: ['nfl', 'nba', 'nhl', 'ncaaf', 'ncaab'],
+  // Empty list = every channel. Otherwise only games airing on one of these.
+  channels: [],
+  hiddenGames: [],
+  daysAhead: 1,
+  pollSeconds: 30,
+  includeFinal: false,
+  onlyWithOdds: true,
+  demoMode: false,
+  outputs: {
+    landscape: { enabled: true, ndiName: 'Live Odds 16x9', fps: 30 },
+    portrait: { enabled: false, ndiName: 'Live Odds 9x16', fps: 30 },
+  },
+  display: {
+    title: 'LIVE ODDS',
+    subtitle: 'Lines update in real time',
+    theme: 'neon', // neon | broadcast | gold
+    accent: '#00e676',
+    mode: 'auto', // auto | page | scroll
+    density: 'comfortable', // comfortable | compact
+    pageSeconds: 10,
+    scrollSpeed: 40, // px/s for vertical scroll mode
+    crawlSpeed: 140, // px/s for bottom ticker
+    showCrawl: true,
+    showLogos: true,
+    transparent: false, // alpha background for keying over video
+    markets: { spread: true, total: true, moneyline: true },
+  },
+};
+
+function isObject(v) {
+  return v && typeof v === 'object' && !Array.isArray(v);
+}
+
+// Deep merge where arrays are replaced, not concatenated.
+function merge(base, patch) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch || {})) {
+    out[k] = isObject(v) && isObject(base[k]) ? merge(base[k], v) : v;
+  }
+  return out;
+}
+
+export class SettingsStore extends EventEmitter {
+  constructor(file) {
+    super();
+    this.file = file;
+    this.value = DEFAULT_SETTINGS;
+    try {
+      this.value = merge(DEFAULT_SETTINGS, JSON.parse(fs.readFileSync(file, 'utf8')));
+    } catch {
+      // first run or unreadable file: keep defaults
+    }
+  }
+
+  get() {
+    return this.value;
+  }
+
+  update(patch) {
+    this.value = merge(this.value, patch);
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.value, null, 2));
+    this.emit('change', this.value);
+    return this.value;
+  }
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Odds Control</title>
+  <link rel="stylesheet" href="control.css">
+</head>
+<body>
+  <header class="top">
+    <div class="logo"><span class="dot"></span>Live Odds <span class="muted">Control</span></div>
+    <div class="chips" id="statusChips"></div>
+    <button id="refreshBtn" class="btn">Refresh data</button>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <section class="panel">
+        <h2>NDI outputs</h2>
+        <div id="outputs"></div>
+        <p class="hint" id="ndiHint"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Leagues</h2>
+        <div class="chipset" id="leagues"></div>
+      </section>
+
+      <section class="panel">
+        <h2>TV channels <span class="muted small" id="chanSummary"></span></h2>
+        <div class="row gap">
+          <input type="search" id="chanSearch" placeholder="Filter channels…">
+          <button class="btn small" id="chanAll">All</button>
+        </div>
+        <div class="chipset scroll" id="channels"></div>
+        <p class="hint">No channels selected = show games on every channel. Numbers are game counts.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Game filters</h2>
+        <label class="field"><span>Days ahead</span>
+          <select data-key="daysAhead"><option value="0">Today only</option><option value="1">Today + tomorrow</option><option value="2">3 days</option><option value="6">7 days</option></select>
+        </label>
+        <label class="toggle"><input type="checkbox" data-key="onlyWithOdds"><span>Only games with odds</span></label>
+        <label class="toggle"><input type="checkbox" data-key="includeFinal"><span>Include finished games</span></label>
+        <label class="toggle"><input type="checkbox" data-key="demoMode"><span>Demo mode (simulated line moves)</span></label>
+      </section>
+
+      <section class="panel">
+        <h2>Look &amp; motion</h2>
+        <label class="field"><span>Title</span><input type="text" data-key="display.title"></label>
+        <label class="field"><span>Subtitle</span><input type="text" data-key="display.subtitle"></label>
+        <div class="grid2">
+          <label class="field"><span>Theme</span>
+            <select data-key="display.theme"><option value="neon">Neon</option><option value="broadcast">Broadcast</option><option value="gold">Gold</option></select>
+          </label>
+          <label class="field"><span>Accent</span><input type="color" data-key="display.accent"></label>
+          <label class="field"><span>Overflow</span>
+            <select data-key="display.mode"><option value="auto">Auto (scroll)</option><option value="scroll">Live scroll</option><option value="page">Page flip</option></select>
+          </label>
+          <label class="field"><span>Density</span>
+            <select data-key="display.density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+          </label>
+        </div>
+        <label class="field"><span>Page seconds <b data-out="display.pageSeconds"></b></span><input type="range" min="4" max="30" data-key="display.pageSeconds"></label>
+        <label class="field"><span>Scroll speed <b data-out="display.scrollSpeed"></b></span><input type="range" min="10" max="150" data-key="display.scrollSpeed"></label>
+        <label class="field"><span>Ticker speed <b data-out="display.crawlSpeed"></b></span><input type="range" min="40" max="400" step="10" data-key="display.crawlSpeed"></label>
+        <div class="grid2">
+          <label class="toggle"><input type="checkbox" data-key="display.markets.spread"><span>Spread</span></label>
+          <label class="toggle"><input type="checkbox" data-key="display.markets.total"><span>Total</span></label>
+          <label class="toggle"><input type="checkbox" data-key="display.markets.moneyline"><span>Moneyline</span></label>
+          <label class="toggle"><input type="checkbox" data-key="display.showCrawl"><span>Bottom ticker</span></label>
+          <label class="toggle"><input type="checkbox" data-key="display.showLogos"><span>Team logos</span></label>
+          <label class="toggle"><input type="checkbox" data-key="display.transparent"><span>Alpha background</span></label>
+        </div>
+      </section>
+    </aside>
+
+    <main class="main">
+      <section class="panel previews">
+        <div class="preview landscape">
+          <div class="preview-head"><b>16:9</b><a target="_blank" href="/render/?layout=landscape">open ↗</a></div>
+          <div class="frame"><iframe src="/render/?layout=landscape" title="16:9 preview"></iframe></div>
+        </div>
+        <div class="preview portrait">
+          <div class="preview-head"><b>9:16</b><a target="_blank" href="/render/?layout=portrait">open ↗</a></div>
+          <div class="frame"><iframe src="/render/?layout=portrait" title="9:16 preview"></iframe></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="row between">
+          <h2>Games <span class="muted small" id="gameSummary"></span></h2>
+          <div class="row gap">
+            <input type="search" id="gameSearch" placeholder="Search teams…">
+            <button class="btn small" id="showAll">Show all</button>
+            <button class="btn small" id="hideAll">Hide all</button>
+          </div>
+        </div>
+        <table class="games">
+          <thead><tr><th>On air</th><th>Status</th><th>League</th><th>Matchup</th><th>Channels</th><th>Spread</th><th>Total</th><th>ML</th></tr></thead>
+          <tbody id="gamesBody"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="control.js"></script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let state = null;
+
+  // ---------- settings I/O ----------
+  const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
+  function patchFor(path, value) {
+    const keys = path.split('.');
+    const root = {};
+    let cur = root;
+    keys.slice(0, -1).forEach((k) => (cur = cur[k] = {}));
+    cur[keys.at(-1)] = value;
+    return root;
+  }
+  async function save(patch) {
+    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+  }
+  const timers = {};
+  function saveDebounced(key, patch, ms = 250) {
+    clearTimeout(timers[key]);
+    timers[key] = setTimeout(() => save(patch), ms);
+  }
+
+  // bind every [data-key] input to its settings path
+  for (const el of document.querySelectorAll('[data-key]')) {
+    const key = el.dataset.key;
+    const read = () => {
+      if (el.type === 'checkbox') return el.checked;
+      if (el.type === 'range' || key === 'daysAhead') return Number(el.value);
+      return el.value;
+    };
+    const evt = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(evt, () => {
+      const out = document.querySelector(`[data-out="${key}"]`);
+      if (out) out.textContent = el.value;
+      saveDebounced(key, patchFor(key, read()), el.type === 'text' ? 400 : 120);
+    });
+  }
+
+  function syncInputs(s) {
+    for (const el of document.querySelectorAll('[data-key]')) {
+      if (el === document.activeElement && el.type !== 'checkbox') continue; // don't fight the user's typing
+      const v = get(s, el.dataset.key);
+      if (el.type === 'checkbox') el.checked = !!v;
+      else if (v != null) el.value = v;
+      const out = document.querySelector(`[data-out="${el.dataset.key}"]`);
+      if (out) out.textContent = v;
+    }
+  }
+
+  // ---------- outputs ----------
+  function renderOutputs() {
+    const s = state.settings;
+    const st = state.outputs || {};
+    const hasHost = Object.keys(st).length > 0;
+    $('ndiHint').textContent = hasHost
+      ? 'Each enabled output appears on the network as an NDI source with the name below.'
+      : 'NDI senders run in the desktop app (npm start). This browser session can still control settings and preview.';
+    const box = $('outputs');
+    for (const [key, label] of [['landscape', '16:9 landscape · 1920×1080'], ['portrait', '9:16 portrait · 1080×1920']]) {
+      const o = s.outputs[key];
+      const info = st[key] || {};
+      let el = box.querySelector(`[data-out-key="${key}"]`);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'output';
+        el.dataset.outKey = key;
+        el.innerHTML = `
+          <div class="output-head"><b>${label}</b><label class="toggle"><input type="checkbox" class="en"><span>On</span></label></div>
+          <div class="grid2">
+            <label class="field"><span>NDI source name</span><input type="text" class="nm"></label>
+            <label class="field"><span>FPS</span><select class="fps"><option>25</option><option>30</option><option>50</option><option>60</option></select></label>
+          </div>
+          <div class="ostat"></div>`;
+        el.querySelector('.en').addEventListener('change', (e) => save({ outputs: { [key]: { enabled: e.target.checked } } }));
+        el.querySelector('.nm').addEventListener('input', (e) => saveDebounced(`nm-${key}`, { outputs: { [key]: { ndiName: e.target.value } } }, 700));
+        el.querySelector('.fps').addEventListener('change', (e) => save({ outputs: { [key]: { fps: Number(e.target.value) } } }));
+        box.appendChild(el);
+      }
+      el.querySelector('.en').checked = o.enabled;
+      const nm = el.querySelector('.nm');
+      if (nm !== document.activeElement) nm.value = o.ndiName;
+      el.querySelector('.fps').value = String(o.fps);
+      const stat = el.querySelector('.ostat');
+      if (!hasHost) stat.innerHTML = '<span class="muted">Not running (no desktop host)</span>';
+      else if (info.error) stat.innerHTML = `<span style="color:var(--bad)">Error: ${esc(info.error)}</span>`;
+      else if (info.running) stat.innerHTML = `<span style="color:var(--accent)">● Broadcasting</span> <span class="muted">· ${info.connections} receiver(s) · ${info.fpsActual ?? '–'} fps</span>`;
+      else stat.innerHTML = '<span class="muted">Off</span>';
+    }
+  }
+
+  // ---------- leagues & channels ----------
+  function renderLeagues() {
+    const on = new Set(state.settings.leagues);
+    $('leagues').innerHTML = Object.entries(state.leagues)
+      .map(([k, label]) => `<button class="cbtn${on.has(k) ? ' on' : ''}" data-league="${k}">${esc(label)}</button>`)
+      .join('');
+  }
+  $('leagues').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-league]');
+    if (!b) return;
+    const set = new Set(state.settings.leagues);
+    set.has(b.dataset.league) ? set.delete(b.dataset.league) : set.add(b.dataset.league);
+    save({ leagues: [...set] });
+  });
+
+  function renderChannels() {
+    const counts = state.channelCounts;
+    const selected = state.settings.channels;
+    const selLower = new Set(selected.map((c) => c.toLowerCase()));
+    const names = new Map();
+    for (const c of [...state.commonChannels, ...Object.keys(counts), ...selected]) {
+      if (!names.has(c.toLowerCase())) names.set(c.toLowerCase(), c);
+    }
+    const q = $('chanSearch').value.trim().toLowerCase();
+    const list = [...names.values()]
+      .filter((c) => !q || c.toLowerCase().includes(q))
+      .sort((a, b) => (selLower.has(b.toLowerCase()) - selLower.has(a.toLowerCase())) || (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b));
+    $('channels').innerHTML = list
+      .map((c) => `<button class="cbtn${selLower.has(c.toLowerCase()) ? ' on' : ''}" data-ch="${esc(c)}">${esc(c)}<em>${counts[c] || 0}</em></button>`)
+      .join('');
+    $('chanSummary').textContent = selected.length ? `${selected.length} selected` : 'all channels';
+    $('chanAll').classList.toggle('on', !selected.length);
+  }
+  $('channels').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ch]');
+    if (!b) return;
+    const ch = b.dataset.ch;
+    const cur = state.settings.channels;
+    const has = cur.some((c) => c.toLowerCase() === ch.toLowerCase());
+    save({ channels: has ? cur.filter((c) => c.toLowerCase() !== ch.toLowerCase()) : [...cur, ch] });
+  });
+  $('chanSearch').addEventListener('input', () => state && renderChannels());
+  $('chanAll').addEventListener('click', () => save({ channels: [] }));
+
+  // ---------- games ----------
+  const fmt = (n) => (n == null ? '–' : n > 0 ? `+${n}` : `${n}`);
+  function renderGames() {
+    const hidden = new Set(state.settings.hiddenGames);
+    const shown = new Set(state.games.map((g) => g.id));
+    const q = $('gameSearch').value.trim().toLowerCase();
+    const rows = state.allGames.filter((g) => !q || `${g.away.full} ${g.home.full} ${g.away.abbr} ${g.home.abbr}`.toLowerCase().includes(q));
+    $('gameSummary').textContent = `${state.games.length} on air of ${state.allGames.length}`;
+    $('gamesBody').innerHTML = rows
+      .map((g) => {
+        const off = hidden.has(g.id);
+        let why = '';
+        if (!off && !shown.has(g.id)) {
+          if (!g.odds && state.settings.onlyWithOdds) why = 'no odds';
+          else if (g.state === 'post' && !state.settings.includeFinal) why = 'final';
+          else why = 'channel filter';
+        }
+        const status = g.state === 'in' ? `<span class="live">● ${esc(g.statusText)}</span>`
+          : g.state === 'post' ? esc(g.statusText || 'Final')
+          : new Date(g.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        const score = g.state !== 'pre' ? ` <span class="muted">${esc(g.away.score)}-${esc(g.home.score)}</span>` : '';
+        const o = g.odds;
+        return `<tr class="${off ? 'off' : ''}${why ? ' filtered' : ''}">
+          <td><input type="checkbox" data-game="${esc(g.id)}" ${off ? '' : 'checked'}>${why ? `<span class="why">${why}</span>` : ''}</td>
+          <td>${status}</td>
+          <td>${esc(g.league)}</td>
+          <td><b>${esc(g.away.abbr)}</b> @ <b>${esc(g.home.abbr)}</b>${score} <span class="muted">${esc(g.away.name)} at ${esc(g.home.name)}</span></td>
+          <td class="chs">${esc(g.channels.join(', ') || '—')}</td>
+          <td>${o ? `${esc(g.home.abbr)} ${fmt(o.spread.home)}` : '–'}</td>
+          <td>${o?.total.line ?? '–'}</td>
+          <td>${o ? `${fmt(o.ml.away)} / ${fmt(o.ml.home)}` : '–'}</td>
+        </tr>`;
+      })
+      .join('');
+  }
+  $('gamesBody').addEventListener('change', (e) => {
+    const id = e.target.dataset.game;
+    if (!id) return;
+    const set = new Set(state.settings.hiddenGames);
+    e.target.checked ? set.delete(id) : set.add(id);
+    save({ hiddenGames: [...set] });
+  });
+  $('gameSearch').addEventListener('input', () => state && renderGames());
+  $('showAll').addEventListener('click', () => save({ hiddenGames: [] }));
+  $('hideAll').addEventListener('click', () => save({ hiddenGames: state.allGames.map((g) => g.id) }));
+
+  // ---------- status ----------
+  function renderStatus() {
+    const chips = [];
+    const ago = state.lastUpdate ? Math.round((Date.now() - new Date(state.lastUpdate)) / 1000) : null;
+    chips.push(`<span class="chip ${state.error ? 'warn' : 'ok'}">Data ${ago == null ? 'loading…' : `updated ${ago}s ago`}</span>`);
+    if (state.error) chips.push(`<span class="chip bad" title="${esc(state.error)}">Feed errors</span>`);
+    if (state.settings.demoMode) chips.push('<span class="chip warn">DEMO MODE</span>');
+    for (const [k, o] of Object.entries(state.outputs || {})) {
+      if (o.running) chips.push(`<span class="chip ok">NDI ${k === 'landscape' ? '16:9' : '9:16'} · ${o.connections} rx</span>`);
+    }
+    for (const url of state.lan || []) chips.push(`<span class="chip">${esc(url)}/control/</span>`);
+    $('statusChips').innerHTML = chips.join('');
+  }
+  setInterval(() => state && renderStatus(), 1000);
+
+  $('refreshBtn').addEventListener('click', () => fetch('/api/refresh', { method: 'POST' }));
+
+  // ---------- live connection ----------
+  function connect() {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type !== 'state') return;
+      state = msg;
+      syncInputs(state.settings);
+      renderOutputs();
+      renderLeagues();
+      renderChannels();
+      renderGames();
+      renderStatus();
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+  }
+  connect();
+})();

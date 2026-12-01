@@ -1,0 +1,303 @@
+import { EventEmitter } from 'node:events';
+import { LEAGUES, canonicalChannel } from './leagues.js';
+
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
+const FLASH_MS = 8000;
+
+function ymd(d) {
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// "+130" -> 130, "-155" -> -155, "EVEN" -> 100
+function american(v) {
+  if (v == null || v === '') return null;
+  if (String(v).toUpperCase() === 'EVEN') return 100;
+  if (!/\d/.test(String(v))) return null; // "OFF", "--", etc.
+  const n = Number(String(v).replace(/[^\d.+-]/g, ''));
+  return Number.isFinite(n) && n !== 0 ? n : null;
+}
+
+// "o237.5" / "-3.5" / "PK" -> number
+function line(v) {
+  if (v == null || v === '') return null;
+  if (/^pk$/i.test(String(v))) return 0;
+  if (!/\d/.test(String(v))) return null;
+  const n = Number(String(v).replace(/^[ou]/i, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
+function team(c) {
+  const t = c.team || {};
+  const record = (c.records || []).find((r) => r.type === 'total' || r.name === 'overall');
+  return {
+    abbr: t.abbreviation || t.shortDisplayName || '?',
+    name: t.shortDisplayName || t.name || t.displayName || '',
+    full: t.displayName || '',
+    logo: t.logo || '',
+    color: t.color ? `#${t.color}` : '#555555',
+    score: c.score ?? null,
+    record: record?.summary || '',
+  };
+}
+
+function parseOdds(o) {
+  if (!o) return null;
+  const ps = o.pointSpread || {};
+  const tot = o.total || {};
+  const ml = o.moneyline || {};
+  const homeSpread = line(ps.home?.close?.line) ?? (typeof o.spread === 'number' ? o.spread : null);
+  const total = line(tot.over?.close?.line) ?? (typeof o.overUnder === 'number' ? o.overUnder : null);
+  const odds = {
+    provider: o.provider?.displayName || o.provider?.name || '',
+    details: o.details || '',
+    spread: {
+      home: homeSpread,
+      away: line(ps.away?.close?.line) ?? (homeSpread == null ? null : -homeSpread),
+      homeOdds: american(ps.home?.close?.odds),
+      awayOdds: american(ps.away?.close?.odds),
+      homeOpen: line(ps.home?.open?.line),
+    },
+    total: {
+      line: total,
+      overOdds: american(tot.over?.close?.odds),
+      underOdds: american(tot.under?.close?.odds),
+      open: line(tot.over?.open?.line),
+    },
+    ml: {
+      home: american(ml.home?.close?.odds),
+      away: american(ml.away?.close?.odds),
+      homeOpen: american(ml.home?.open?.odds),
+      awayOpen: american(ml.away?.open?.odds),
+    },
+  };
+  const hasAny = odds.spread.home != null || odds.total.line != null || odds.ml.home != null;
+  return hasAny ? odds : null;
+}
+
+function normalize(event, leagueKey) {
+  const comp = event.competitions?.[0] || {};
+  const home = comp.competitors?.find((c) => c.homeAway === 'home') || comp.competitors?.[0] || {};
+  const away = comp.competitors?.find((c) => c.homeAway === 'away') || comp.competitors?.[1] || {};
+  const status = event.status?.type || comp.status?.type || {};
+
+  const channels = new Set();
+  for (const b of comp.broadcasts || []) for (const n of b.names || []) channels.add(canonicalChannel(n));
+  for (const g of comp.geoBroadcasts || []) if (g.media?.shortName) channels.add(canonicalChannel(g.media.shortName));
+
+  return {
+    id: String(event.id),
+    league: LEAGUES[leagueKey].label,
+    leagueKey,
+    start: event.date,
+    state: status.state || 'pre', // pre | in | post
+    statusText: status.state === 'in' ? status.shortDetail || status.detail : status.state === 'post' ? status.shortDetail || 'Final' : '',
+    home: team(home),
+    away: team(away),
+    channels: [...channels].filter(Boolean),
+    odds: parseOdds(comp.odds?.[0]),
+    flash: {},
+  };
+}
+
+// ---- demo helpers ---------------------------------------------------------
+const DEMO_TEAMS = [
+  ['MET', 'Meteors', '#ff3d00'], ['HAR', 'Harbor Hawks', '#2979ff'], ['SUM', 'Summit Kings', '#ffd600'],
+  ['RIV', 'River Wolves', '#00bfa5'], ['IRN', 'Iron Giants', '#9e9e9e'], ['COA', 'Coast Waves', '#00b8d4'],
+  ['DES', 'Desert Storm', '#ff9100'], ['NOR', 'North Stars', '#651fff'], ['BAY', 'Bay Pilots', '#d50000'],
+  ['PIN', 'Pine Bears', '#2e7d32'], ['CAP', 'Capital Eagles', '#c51162'], ['LAK', 'Lakeshore Fleet', '#0091ea'],
+];
+const DEMO_CHANNELS = ['ESPN', 'FOX', 'CBS', 'NBC', 'TNT', 'ABC'];
+
+function demoGames() {
+  const now = Date.now();
+  const games = [];
+  for (let i = 0; i < 6; i++) {
+    const [a, h] = [DEMO_TEAMS[i * 2], DEMO_TEAMS[i * 2 + 1]];
+    const live = i < 3;
+    const spread = -(1.5 + (i % 4) * 2);
+    games.push({
+      id: `demo-${i}`,
+      league: ['NFL', 'NBA', 'NHL'][i % 3],
+      leagueKey: ['nfl', 'nba', 'nhl'][i % 3],
+      start: new Date(now + (live ? -3600e3 : (i + 1) * 3600e3)).toISOString(),
+      state: live ? 'in' : 'pre',
+      statusText: live ? ['Q3 8:41', '2nd 4:12', 'P2 11:03'][i] : '',
+      away: { abbr: a[0], name: a[1], full: a[1], logo: '', color: a[2], score: live ? String(10 + i * 7) : null, record: '6-4' },
+      home: { abbr: h[0], name: h[1], full: h[1], logo: '', color: h[2], score: live ? String(14 + i * 5) : null, record: '7-3' },
+      channels: [DEMO_CHANNELS[i % DEMO_CHANNELS.length]],
+      odds: {
+        provider: 'Demo Book', details: '',
+        spread: { home: spread, away: -spread, homeOdds: -110, awayOdds: -110, homeOpen: spread + 1 },
+        total: { line: 44.5 + i * 3, overOdds: -110, underOdds: -110, open: 44.5 + i * 3 },
+        ml: { home: -150 - i * 20, away: 130 + i * 15, homeOpen: -140, awayOpen: 120 },
+      },
+      flash: {},
+    });
+  }
+  return games;
+}
+
+// ---- service --------------------------------------------------------------
+export class OddsService extends EventEmitter {
+  constructor(settings) {
+    super();
+    this.settings = settings;
+    this.games = new Map();
+    this.lastValues = new Map(); // `${id}:${field}` -> number, for movement flashes
+    this.lastUpdate = null;
+    this.error = null;
+    this.timer = null;
+    this.demoTimer = null;
+    // Only re-fetch when a setting that affects the data changes (not on display tweaks).
+    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.pollSeconds, s.demoMode]);
+    let lastKey = dataKey(settings.get());
+    settings.on('change', (s) => {
+      const key = dataKey(s);
+      if (key !== lastKey) {
+        lastKey = key;
+        this.restart();
+      }
+    });
+  }
+
+  start() {
+    this.restart();
+  }
+
+  restart() {
+    clearTimeout(this.timer);
+    clearInterval(this.demoTimer);
+    this.poll();
+    if (this.settings.get().demoMode) this.demoTimer = setInterval(() => this.jitter(), 4000);
+  }
+
+  async poll() {
+    clearTimeout(this.timer);
+    const s = this.settings.get();
+    // ESPN rejects date ranges on most leagues, so request each day separately.
+    const days = [];
+    for (let i = 0; i <= Math.min(7, Math.max(0, Number(s.daysAhead) || 0)); i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      days.push(ymd(d));
+    }
+    const jobs = s.leagues.filter((k) => LEAGUES[k]).flatMap((key) => days.map((day) => [key, day]));
+
+    const results = await Promise.allSettled(
+      jobs.map(async ([key, day]) => {
+        const L = LEAGUES[key];
+        const url = `${ESPN}/${L.path}/scoreboard?dates=${day}${L.query ? `&${L.query}` : ''}`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) throw new Error(`${L.label}: HTTP ${res.status}`);
+        const data = await res.json();
+        return (data.events || []).map((e) => normalize(e, key));
+      }),
+    );
+
+    const fresh = new Map();
+    const errors = [];
+    for (const r of results) {
+      if (r.status === 'fulfilled') for (const g of r.value) fresh.set(g.id, g);
+      else errors.push(r.reason?.message || String(r.reason));
+    }
+    if (s.demoMode && fresh.size === 0) for (const g of demoGames()) fresh.set(g.id, g);
+
+    // Keep a game's odds when a live poll briefly drops them (ESPN often does mid-game),
+    // and keep demo-jittered values when in demo mode.
+    for (const [id, g] of fresh) {
+      const prev = this.games.get(id);
+      if (prev && id.startsWith('demo-')) {
+        fresh.set(id, prev);
+        continue;
+      }
+      if (prev && (!g.odds || s.demoMode) && prev.odds) g.odds = prev.odds;
+      if (prev) g.flash = prev.flash;
+      this.trackMoves(g);
+    }
+
+    this.games = fresh;
+    this.error = errors.length ? errors.join('; ') : null;
+    this.lastUpdate = new Date().toISOString();
+    this.emit('update');
+
+    const anyLive = [...fresh.values()].some((g) => g.state === 'in');
+    const secs = Math.max(10, Number(s.pollSeconds) || 30) * (anyLive ? 1 : 2);
+    this.timer = setTimeout(() => this.poll(), secs * 1000);
+  }
+
+  trackMoves(g) {
+    const now = Date.now();
+    for (const f of Object.keys(g.flash)) if (now - g.flash[f].at > FLASH_MS) delete g.flash[f];
+    if (!g.odds) return;
+    const values = {
+      spread: g.odds.spread.home,
+      total: g.odds.total.line,
+      mlHome: g.odds.ml.home,
+      mlAway: g.odds.ml.away,
+    };
+    for (const [field, v] of Object.entries(values)) {
+      const key = `${g.id}:${field}`;
+      const prev = this.lastValues.get(key);
+      if (v != null && prev != null && v !== prev) g.flash[field] = { dir: v > prev ? 'up' : 'down', at: now };
+      if (v != null) this.lastValues.set(key, v);
+    }
+  }
+
+  // Demo mode: nudge lines so line-movement animations can be seen without live action.
+  jitter() {
+    const list = [...this.games.values()].filter((g) => g.odds);
+    if (!list.length) return;
+    for (let i = 0; i < Math.min(3, list.length); i++) {
+      const g = list[Math.floor(Math.random() * list.length)];
+      const o = g.odds;
+      const pick = Math.floor(Math.random() * 3);
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      if (pick === 0 && o.spread.home != null) {
+        o.spread.home += 0.5 * sign;
+        o.spread.away = -o.spread.home;
+      } else if (pick === 1 && o.total.line != null) {
+        o.total.line += 0.5 * sign;
+      } else if (o.ml.home != null && o.ml.away != null) {
+        o.ml.home += 5 * sign;
+        o.ml.away -= 5 * sign;
+        if (o.ml.home > -100 && o.ml.home < 100) o.ml.home = sign > 0 ? 100 : -100;
+        if (o.ml.away > -100 && o.ml.away < 100) o.ml.away = sign > 0 ? -100 : 100;
+      }
+      if (g.state === 'in' && Math.random() < 0.3) {
+        const side = Math.random() < 0.5 ? g.home : g.away;
+        side.score = String(Number(side.score || 0) + (g.leagueKey === 'nhl' ? 1 : g.leagueKey === 'nba' ? 2 : 3));
+      }
+    }
+    for (const g of this.games.values()) this.trackMoves(g);
+    this.lastUpdate = new Date().toISOString();
+    this.emit('update');
+  }
+
+  // Every game we know about (for the control GUI).
+  allGames() {
+    return [...this.games.values()].sort((a, b) => {
+      const order = { in: 0, pre: 1, post: 2 };
+      return order[a.state] - order[b.state] || a.start.localeCompare(b.start);
+    });
+  }
+
+  // Games after channel / league / visibility filters (for the on-air renderer).
+  shownGames() {
+    const s = this.settings.get();
+    const wanted = new Set(s.channels.map((c) => c.toLowerCase()));
+    const hidden = new Set(s.hiddenGames);
+    return this.allGames().filter((g) => {
+      if (hidden.has(g.id)) return false;
+      if (!s.includeFinal && g.state === 'post') return false;
+      if (s.onlyWithOdds && !g.odds) return false;
+      if (wanted.size && !g.channels.some((c) => wanted.has(c.toLowerCase()))) return false;
+      return true;
+    });
+  }
+
+  channelCounts() {
+    const counts = {};
+    for (const g of this.games.values()) for (const c of g.channels) counts[c] = (counts[c] || 0) + 1;
+    return counts;
+  }
+}
