@@ -71,7 +71,16 @@ npm start
   animated card entrances (**Page flip**).
 - **Bottom ticker**: a continuously crawling line of every game on air. Lines
   that just moved are highlighted.
-- **Themes**: Neon, Broadcast or Gold, with a custom accent color.
+- **Two display styles** (control panel → *Look & motion → Display style*):
+  - **Cards**: logos, animated cards and line-movement arrows.
+  - **Sportsbook board**: a classic odds screen with TIME / TEAM / SCORE /
+    LINES / ML columns, alternating green and orange games, AP rankings and a
+    ◀ marker on the leading team. Following Vegas-board convention, the
+    favorite's row shows the spread and the other row shows the total. It has
+    two columns at 16:9 and one at 9:16, and flips pages when there are too
+    many games to fit. Rotation numbers (ROT #) aren't included because the
+    free feed doesn't provide them; a paid odds feed would be needed.
+- **Themes** (card style): Neon, Broadcast or Gold, with a custom accent color.
 - **Alpha background**: makes the background transparent so the graphics can be
   keyed over video. NDI carries the alpha channel.
 

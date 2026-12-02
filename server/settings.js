@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
     portrait: { enabled: true, ndiName: 'Live Odds 9x16', fps: 30 },
   },
   display: {
+    style: 'cards', // cards | board (sportsbook-style odds board)
     title: 'LIVE ODDS',
     subtitle: 'Lines update in real time',
     theme: 'neon', // neon | broadcast | gold

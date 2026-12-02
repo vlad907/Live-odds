@@ -7,6 +7,11 @@
     landscape: { comfortable: [3, 3], compact: [3, 4] },
     portrait: { comfortable: [1, 4], compact: [1, 6] },
   };
+  // sportsbook board: cols x games per column
+  const BOARD_GRID = {
+    landscape: { comfortable: [2, 11], compact: [2, 13] },
+    portrait: { comfortable: [1, 14], compact: [1, 17] },
+  };
 
   const $ = (id) => document.getElementById(id);
   const stage = $('stage');
@@ -107,6 +112,75 @@
       ${row('home')}`;
   }
 
+  // ---------- sportsbook board ----------
+  const fmtMl = (n) => {
+    if (n == null) return '';
+    const a = Math.abs(n);
+    const v = a >= 10000 ? `${Math.round(a / 1000)}k` : `${a}`;
+    return `${n > 0 ? '+' : '-'}${v}`;
+  };
+  const fmtSpread = (n) => (n == null ? '' : n === 0 ? 'PK' : n > 0 ? `+${n}` : `${n}`);
+
+  function boardName(g, t) {
+    const college = g.leagueKey.startsWith('ncaa');
+    const name = (college ? t.location : t.nick) || t.name || t.abbr;
+    return `${t.rank ? `(${t.rank}) ` : ''}${name}`.toUpperCase();
+  }
+
+  function boardTime(g) {
+    if (g.state === 'in') return g.statusText || 'LIVE';
+    if (g.state === 'post') return 'FINAL';
+    const d = new Date(g.start);
+    const now = new Date();
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+    return d.toDateString() === now.toDateString() ? t : `${d.toLocaleDateString([], { weekday: 'short' }).toUpperCase()} ${t}`;
+  }
+
+  // Vegas-board convention: the favorite's row shows the spread, the other row shows the total.
+  function boardLines(g) {
+    const o = g.odds;
+    if (!o) return { away: '', home: '' };
+    const sp = o.spread.home;
+    const total = o.total.line == null ? '' : `${o.total.line}`;
+    if (sp == null) return { away: total, home: '' };
+    if (sp <= 0) return { away: total, home: fmtSpread(sp) };
+    return { away: fmtSpread(o.spread.away), home: total };
+  }
+
+  function boardHTML(g) {
+    const lines = boardLines(g);
+    const showScore = g.state !== 'pre';
+    const a = Number(g.away.score);
+    const h = Number(g.home.score);
+    const lead = showScore && a !== h ? (a > h ? 'away' : 'home') : null;
+    const fl = (field) => flashClass(g, field).replace('flash-', 'bfl-');
+    // the line cell can hold either the spread or the total; flash on whichever moved
+    const lineFlash = (side) => {
+      const sp = g.odds?.spread.home;
+      const holdsSpread = sp != null && ((sp <= 0 && side === 'home') || (sp > 0 && side === 'away'));
+      return fl(holdsSpread ? 'spread' : 'total');
+    };
+    const row = (side, timeText) => {
+      const t = g[side];
+      const score = showScore ? `${esc(t.score ?? '')}${lead === side ? '<i class="lead">◀</i>' : ''}` : '';
+      return `<div class="brow">
+        <span class="b-time">${esc(timeText)}</span>
+        <span class="b-team">${esc(boardName(g, t))}</span>
+        <span class="b-score">${score}</span>
+        <span class="b-line${lineFlash(side)}">${esc(lines[side])}</span>
+        <span class="b-ml${fl(side === 'home' ? 'mlHome' : 'mlAway')}">${esc(fmtMl(g.odds?.ml[side]))}</span>
+      </div>`;
+    };
+    return row('away', g.league) + row('home', boardTime(g));
+  }
+
+  function renderBoardHead(cols) {
+    const head = $('boardHead');
+    const one = '<div class="bh-col"><span>TIME</span><span>TEAM</span><span class="r">SCORE</span><span class="r">LINES</span><span class="r">ML</span></div>';
+    head.innerHTML = one.repeat(cols);
+    head.style.setProperty('--cols', cols);
+  }
+
   // ---------- layout ----------
   function fit() {
     const s = Math.min(window.innerWidth / SIZE.w, window.innerHeight / SIZE.h);
@@ -118,10 +192,13 @@
 
   function applyLayout() {
     const d = settings.display;
-    const [cols, rows] = GRID[LAYOUT][d.density] || GRID[LAYOUT].comfortable;
+    const isBoard = d.style === 'board';
+    const table = isBoard ? BOARD_GRID : GRID;
+    const [cols, rows] = table[LAYOUT][d.density] || table[LAYOUT].comfortable;
     perPage = cols * rows;
-    const gap = parseFloat(getComputedStyle(stage).getPropertyValue('--gap')) || 22;
-    const boardH = board.clientHeight - 60; // track padding
+    const gap = isBoard ? 0 : parseFloat(getComputedStyle(stage).getPropertyValue('--gap')) || 22;
+    if (isBoard) renderBoardHead(cols);
+    const boardH = board.clientHeight - (isBoard ? $('boardHead').offsetHeight + 16 : 60); // header / track padding
     const cardH = Math.floor((boardH - gap * (rows - 1)) / rows);
     const boardW = board.clientWidth - 2 * (parseFloat(getComputedStyle(stage).getPropertyValue('--pad')) || 40);
     const cardW = (boardW - gap * (cols - 1)) / cols;
@@ -133,6 +210,8 @@
     stage.style.setProperty('--card-u', u);
     for (const el of cardEls.values()) el.style.setProperty('--u', u);
     track.style.setProperty('--row-step', `${cardH + gap}px`);
+    track.style.setProperty('--rows', rows);
+    stage.style.setProperty('--rh', `${cardH / 2}px`); // one team row on the board
     return { cols, rows, cardH, gap, u };
   }
 
@@ -140,6 +219,8 @@
     const d = settings.display;
     stage.classList.remove('theme-neon', 'theme-broadcast', 'theme-gold');
     stage.classList.add(`theme-${d.theme || 'neon'}`);
+    stage.classList.toggle('style-board', d.style === 'board');
+    $('boardDate').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
     stage.style.setProperty('--accent', d.accent || '#00e676');
     document.body.classList.toggle('transparent', !!d.transparent);
     $('title').textContent = d.title || '';
@@ -157,27 +238,32 @@
     // update or create card elements
     const ids = new Set(games.map((g) => g.id));
     for (const [id, el] of cardEls) if (!ids.has(id)) { el.remove(); cardEls.delete(id); }
-    for (const g of games) {
+    const isBoard = settings.display.style === 'board';
+    games.forEach((g, idx) => {
       let el = cardEls.get(g.id);
       if (!el) {
         el = document.createElement('div');
         el.style.setProperty('--u', L.u);
         cardEls.set(g.id, el);
       }
-      const html = cardHTML(g);
+      const html = isBoard ? boardHTML(g) : cardHTML(g);
       if (el._html !== html) {
         el.innerHTML = html;
         el._html = html;
       }
-      el.className = `card state-${g.state}`;
-    }
+      // board rows alternate green / orange per game, like a sportsbook board
+      el.className = isBoard ? `bk c${idx % 2} state-${g.state}` : `card state-${g.state}`;
+    });
 
     const want = settings.display.mode;
     const overflow = games.length > perPage;
-    mode = !overflow ? 'static' : want === 'page' ? 'page' : want === 'scroll' ? 'scroll' : 'scroll';
+    // auto: cards scroll, the sportsbook board flips pages (column-major, like a real board)
+    const autoMode = isBoard ? 'page' : 'scroll';
+    mode = !overflow ? 'static' : want === 'page' ? 'page' : want === 'scroll' ? 'scroll' : autoMode;
+    track.classList.toggle('col-major', isBoard && mode !== 'scroll');
 
-    // only rebuild the track when the set/order of games or mode changes
-    const signature = `${mode}|${perPage}|${games.map((g) => g.id).join(',')}`;
+    // only rebuild the track when the set/order of games, style or mode changes
+    const signature = `${settings.display.style}|${mode}|${perPage}|${games.map((g) => g.id).join(',')}`;
     if (signature !== lastSignature) {
       lastSignature = signature;
       if (mode === 'page') {

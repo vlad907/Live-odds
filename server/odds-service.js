@@ -29,10 +29,14 @@ function line(v) {
 function team(c) {
   const t = c.team || {};
   const record = (c.records || []).find((r) => r.type === 'total' || r.name === 'overall');
+  const rank = c.curatedRank?.current;
   return {
     abbr: t.abbreviation || t.shortDisplayName || '?',
     name: t.shortDisplayName || t.name || t.displayName || '',
     full: t.displayName || '',
+    location: t.location || '', // "Boston College" — used for college names on the board
+    nick: t.name || '', // "Flames" — used for pro names on the board
+    rank: rank && rank < 99 ? rank : null, // AP / CFP ranking (99 = unranked)
     logo: t.logo || '',
     color: t.color ? `#${t.color}` : '#555555',
     score: c.score ?? null,
