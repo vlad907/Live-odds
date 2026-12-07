@@ -21,9 +21,10 @@ export function lanAddresses() {
 /**
  * Starts the HTTP + WebSocket server that feeds both the control GUI and the
  * ticker renderer. `outputStatus` is a callback the Electron host uses to report
- * NDI sender state; standalone mode leaves it empty.
+ * NDI sender state; standalone mode leaves it empty. `updater` (optional) exposes
+ * the in-app updater: { info, check(), install() }.
  */
-export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}) }) {
+export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}), updater = null }) {
   const settings = new SettingsStore(settingsFile);
   const odds = new OddsService(settings);
 
@@ -43,6 +44,7 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     lastUpdate: odds.lastUpdate,
     error: odds.error,
     outputs: outputStatus(),
+    update: updater ? updater.info : null,
     lan: lanAddresses().map((a) => `http://${a}:${port}`),
   });
 
@@ -52,6 +54,12 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     odds.poll();
     res.json({ ok: true });
   });
+
+  app.post('/api/update/check', (_req, res) => {
+    updater?.check();
+    res.json({ ok: !!updater });
+  });
+  app.post('/api/update/install', (_req, res) => res.json({ ok: !!updater?.install() }));
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });

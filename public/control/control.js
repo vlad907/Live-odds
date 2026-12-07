@@ -187,6 +187,7 @@
     chips.push(`<span class="chip ${state.error ? 'warn' : 'ok'}">Data ${ago == null ? 'loading…' : `updated ${ago}s ago`}</span>`);
     if (state.error) chips.push(`<span class="chip bad" title="${esc(state.error)}">Feed errors</span>`);
     if (state.settings.demoMode) chips.push('<span class="chip warn">DEMO MODE</span>');
+    if (state.update?.state === 'ready') chips.push(`<span class="chip warn">Update ${esc(state.update.version)} ready</span>`);
     for (const [k, o] of Object.entries(state.outputs || {})) {
       if (o.running) chips.push(`<span class="chip ok">NDI ${k === 'landscape' ? '16:9' : '9:16'} · ${o.connections} rx</span>`);
     }
@@ -194,6 +195,29 @@
     $('statusChips').innerHTML = chips.join('');
   }
   setInterval(() => state && renderStatus(), 1000);
+
+  // ---------- updates ----------
+  function renderUpdate() {
+    const u = state.update;
+    $('updatePanel').hidden = !u;
+    if (!u) return;
+    const btn = $('updateBtn');
+    const text = {
+      unsupported: `Version ${u.current}. Updates work in the installed app only.`,
+      idle: `Version ${u.current}.`,
+      checking: `Version ${u.current}. Checking for updates…`,
+      latest: `Version ${u.current}. You're up to date.`,
+      downloading: `Downloading version ${u.version}… ${u.percent ?? 0}%`,
+      ready: `Version ${u.version} is ready. Restarting takes a few seconds and briefly drops the NDI streams.`,
+      error: `Version ${u.current}. Update check failed: ${u.error || 'unknown error'}`,
+    }[u.state] || `Version ${u.current}.`;
+    $('updateText').textContent = text;
+    btn.hidden = ['unsupported', 'checking', 'downloading'].includes(u.state);
+    btn.textContent = u.state === 'ready' ? `Restart & update to ${u.version}` : 'Check for updates';
+    btn.classList.toggle('primary', u.state === 'ready');
+    btn.dataset.action = u.state === 'ready' ? 'install' : 'check';
+  }
+  $('updateBtn').addEventListener('click', (e) => fetch(`/api/update/${e.target.dataset.action}`, { method: 'POST' }));
 
   $('refreshBtn').addEventListener('click', () => fetch('/api/refresh', { method: 'POST' }));
 
@@ -210,6 +234,7 @@
       renderChannels();
       renderGames();
       renderStatus();
+      renderUpdate();
     };
     ws.onclose = () => setTimeout(connect, 2000);
   }

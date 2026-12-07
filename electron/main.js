@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from 'electron';
 import grandi, { FourCC, FrameType } from 'grandi';
 import { startServer } from '../server/server.js';
+import { Updater } from './updater.js';
 
 const PORT = Number(process.env.PORT) || 4777;
 const SIZES = { landscape: { w: 1920, h: 1080 }, portrait: { w: 1080, h: 1920 } };
@@ -174,6 +175,7 @@ const startHidden = process.argv.includes('--hidden') || app.getLoginItemSetting
 let control = null;
 let tray = null;
 let quitting = false;
+const updater = new Updater();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -195,6 +197,17 @@ function applyLoginItem(enabled) {
   app.setLoginItemSettings({ openAtLogin: !!enabled, args: ['--hidden'] });
 }
 
+function updateMenuItem() {
+  const u = updater.info;
+  switch (u.state) {
+    case 'unsupported': return { label: `Version ${u.current} (dev build)`, enabled: false };
+    case 'checking': return { label: 'Checking for updates…', enabled: false };
+    case 'downloading': return { label: `Downloading update ${u.version} (${u.percent ?? 0}%)…`, enabled: false };
+    case 'ready': return { label: `Restart and update to ${u.version}`, click: () => updater.install() };
+    default: return { label: `Check for updates (v${u.current})`, click: () => updater.check() };
+  }
+}
+
 function buildTray(server) {
   const img = nativeImage.createFromPath(ICON).resize({ width: process.platform === 'darwin' ? 18 : 16 });
   tray = new Tray(img);
@@ -214,6 +227,7 @@ function buildTray(server) {
         { type: 'separator' },
         ...lines,
         { type: 'separator' },
+        updateMenuItem(),
         {
           label: 'Start at login',
           type: 'checkbox',
@@ -227,6 +241,10 @@ function buildTray(server) {
   };
   refresh();
   setInterval(refresh, 5000);
+  updater.on('change', refresh);
+  updater.on('change', (u) => {
+    if (u.state === 'ready') tray.displayBalloon?.({ title: 'Live Odds update ready', content: `Version ${u.version} is downloaded. Use "Restart and update" in the control panel or tray.` });
+  });
   tray.on('click', showControl);
   tray.on('double-click', showControl);
 }
@@ -242,6 +260,7 @@ async function boot() {
       port: PORT,
       settingsFile: path.join(app.getPath('userData'), 'settings.json'),
       outputStatus: () => Object.fromEntries(Object.keys(SIZES).map((k) => [k, outputs[k] ? outputs[k].status() : { running: false }])),
+      updater,
     });
   } catch (err) {
     dialog.showErrorBox('Could not start server', `Port ${PORT} is unavailable (${err.message}). Is another copy running?`);
@@ -261,6 +280,9 @@ async function boot() {
   setInterval(() => server.broadcast(), 2000);
 
   buildTray(server);
+  updater.on('change', () => server.broadcast());
+  updater.on('installing', () => { quitting = true; });
+  updater.start();
   if (process.platform === 'darwin' && startHidden) app.dock?.hide();
 
   control = new BrowserWindow({

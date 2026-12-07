@@ -24,8 +24,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: LiveOdds-Windows-Installer
-          path: dist/LiveOdds-Setup-*.exe
+          path: |
+            dist/LiveOdds-Setup-*.exe
+            dist/latest.yml
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/LiveOdds-Setup-*.exe
+          # latest.yml + .blockmap are what the in-app updater reads.
+          files: |
+            dist/LiveOdds-Setup-*.exe
+            dist/LiveOdds-Setup-*.exe.blockmap
+            dist/latest.yml

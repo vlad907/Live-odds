@@ -8,8 +8,11 @@
 !macroend
 
 !macro customUnInstall
+  ; An in-app update runs the old uninstaller first: skip this cleanup then (the installer re-adds the rule).
+  ${ifNot} ${isUpdated}
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Live Odds NDI"'
   ; remove the per-user login entry the app creates on first run
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.Live Odds"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "com.liveodds.app"
+  ${endIf}
 !macroend

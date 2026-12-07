@@ -24,6 +24,32 @@ What the installer sets up:
 The installer isn't code-signed, so Windows SmartScreen may show "Windows
 protected your PC". Click *More info → Run anyway*.
 
+## Updates
+
+You only run the installer once. After that the app updates itself from this
+repo's GitHub Releases:
+
+- It checks a few seconds after starting and then every 4 hours, and downloads
+  new versions in the background.
+- When a version is ready, the control panel shows **Update x.y.z ready** and an
+  *Updates → Restart & update* button. The tray menu has the same option. The
+  NDI streams drop for a few seconds while it restarts, so it never restarts on
+  its own. If you quit the app normally, the update installs then.
+- Windows shows one admin (UAC) prompt per update, because the app is installed
+  for all users.
+
+To ship an update, bump `version` in `package.json`, commit, then push a tag
+with the same number:
+
+```bash
+git tag v1.0.2 && git push origin main --tags
+```
+
+The *Build installers* workflow builds the installer and attaches it to a
+Release along with `latest.yml` (the file installed copies read to find new
+versions). The release must be published, not a draft, and the repo must stay
+public, or installed copies can't see it.
+
 ## Receiving the stream
 
 The app broadcasts two NDI sources on the LAN:

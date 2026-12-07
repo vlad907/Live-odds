@@ -60,6 +60,8 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: v
 }
 .btn:hover { border-color: var(--accent); }
 .btn.small { padding: 5px 10px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #04120a; font-weight: 600; }
+.update-text { font-size: 13px; margin: 8px 0 10px; }
 
 input[type='text'], input[type='search'], select {
   width: 100%;
@@ -120,3 +122,4 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .games .why { color: var(--warn); font-size: 11px; margin-left: 6px; }
 .games td.chs { white-space: normal; max-width: 220px; color: var(--muted); }
 .main .panel:last-child { overflow-x: auto; }
+[hidden] { display: none !important; }

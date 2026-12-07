@@ -19,6 +19,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "express": "^4.22.3",
     "grandi": "^2.0.2",
     "ws": "^8.23.1"
@@ -83,6 +84,13 @@
       "files": [
         "!node_modules/@grandi/win32-*/**"
       ]
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "vlad907",
+        "repo": "Live-odds"
+      }
+    ]
   }
 }
