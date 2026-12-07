@@ -49,7 +49,10 @@
           <select data-key="daysAhead"><option value="0">Today only</option><option value="1">Today + tomorrow</option><option value="2">3 days</option><option value="6">7 days</option></select>
         </label>
         <label class="toggle"><input type="checkbox" data-key="onlyWithOdds"><span>Only games with odds</span></label>
-        <label class="toggle"><input type="checkbox" data-key="includeFinal"><span>Include finished games</span></label>
+        <label class="toggle"><input type="checkbox" data-key="includeFinal"><span>Include finished games (with closing lines)</span></label>
+        <label class="field"><span>Finished games from</span>
+          <select data-key="daysBack"><option value="0">Today only</option><option value="1">Today + yesterday</option><option value="2">Last 3 days</option><option value="6">Last 7 days</option></select>
+        </label>
         <label class="toggle"><input type="checkbox" data-key="demoMode"><span>Demo mode (simulated line moves)</span></label>
       </section>
 

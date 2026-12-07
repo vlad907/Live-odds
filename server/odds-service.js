@@ -3,6 +3,8 @@ import { LEAGUES, canonicalChannel } from './leagues.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
 const FLASH_MS = 8000;
+const CLOSING_RETRY_MS = 30 * 60 * 1000; // re-ask for a finished game's lines if ESPN had none
+const CLOSING_CONCURRENCY = 6;
 
 function ymd(d) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -148,12 +150,16 @@ export class OddsService extends EventEmitter {
     this.settings = settings;
     this.games = new Map();
     this.lastValues = new Map(); // `${id}:${field}` -> number, for movement flashes
+    // ESPN drops odds from the scoreboard once a game ends; the game summary still has
+    // the closing line. id -> { odds, at }
+    this.closing = new Map();
+    this.closingBusy = false;
     this.lastUpdate = null;
     this.error = null;
     this.timer = null;
     this.demoTimer = null;
     // Only re-fetch when a setting that affects the data changes (not on display tweaks).
-    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.pollSeconds, s.demoMode]);
+    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.daysBack, s.includeFinal, s.pollSeconds, s.demoMode]);
     let lastKey = dataKey(settings.get());
     settings.on('change', (s) => {
       const key = dataKey(s);
@@ -180,7 +186,8 @@ export class OddsService extends EventEmitter {
     const s = this.settings.get();
     // ESPN rejects date ranges on most leagues, so request each day separately.
     const days = [];
-    for (let i = 0; i <= Math.min(7, Math.max(0, Number(s.daysAhead) || 0)); i++) {
+    const back = s.includeFinal ? Math.min(7, Math.max(0, Number(s.daysBack) || 0)) : 0;
+    for (let i = -back; i <= Math.min(7, Math.max(0, Number(s.daysAhead) || 0)); i++) {
       const d = new Date();
       d.setDate(d.getDate() + i);
       days.push(ymd(d));
@@ -215,6 +222,7 @@ export class OddsService extends EventEmitter {
         continue;
       }
       if (prev && (!g.odds || s.demoMode) && prev.odds) g.odds = prev.odds;
+      if (!g.odds && g.state === 'post') g.odds = this.closing.get(id)?.odds || null;
       if (prev) g.flash = prev.flash;
       this.trackMoves(g);
     }
@@ -223,10 +231,53 @@ export class OddsService extends EventEmitter {
     this.error = errors.length ? errors.join('; ') : null;
     this.lastUpdate = new Date().toISOString();
     this.emit('update');
+    if (s.includeFinal && !s.demoMode) this.fillClosingLines();
 
     const anyLive = [...fresh.values()].some((g) => g.state === 'in');
     const secs = Math.max(10, Number(s.pollSeconds) || 30) * (anyLive ? 1 : 2);
     this.timer = setTimeout(() => this.poll(), secs * 1000);
+  }
+
+  // Look up closing lines for finished games the scoreboard returned without odds.
+  // Only for games that would otherwise be on air, and each game at most every 30 min.
+  async fillClosingLines() {
+    if (this.closingBusy) return;
+    const now = Date.now();
+    const todo = this.candidates({ ignoreOdds: true }).filter((g) => {
+      if (g.state !== 'post' || g.odds) return false;
+      const c = this.closing.get(g.id);
+      return !c || (!c.odds && now - c.at > CLOSING_RETRY_MS);
+    });
+    if (!todo.length) return;
+    this.closingBusy = true;
+    let found = 0;
+    const worker = async () => {
+      for (let g = todo.shift(); g; g = todo.shift()) {
+        let odds = null;
+        try {
+          const L = LEAGUES[g.leagueKey];
+          const res = await fetch(`${ESPN}/${L.path}/summary?event=${g.id}`, { signal: AbortSignal.timeout(15000) });
+          if (res.ok) {
+            const data = await res.json();
+            odds = parseOdds((data.pickcenter || [])[0]);
+          }
+        } catch {
+          // network hiccup: retried after CLOSING_RETRY_MS
+        }
+        this.closing.set(g.id, { odds, at: Date.now() });
+        const live = this.games.get(g.id);
+        if (odds && live && !live.odds) {
+          live.odds = odds;
+          found++;
+        }
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: CLOSING_CONCURRENCY }, worker));
+    } finally {
+      this.closingBusy = false;
+    }
+    if (found) this.emit('update');
   }
 
   trackMoves(g) {
@@ -281,19 +332,25 @@ export class OddsService extends EventEmitter {
   allGames() {
     return [...this.games.values()].sort((a, b) => {
       const order = { in: 0, pre: 1, post: 2 };
-      return order[a.state] - order[b.state] || a.start.localeCompare(b.start);
+      // finished games: most recent first
+      const byTime = a.state === 'post' && b.state === 'post' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start);
+      return order[a.state] - order[b.state] || byTime;
     });
   }
 
   // Games after channel / league / visibility filters (for the on-air renderer).
   shownGames() {
+    return this.candidates();
+  }
+
+  candidates({ ignoreOdds = false } = {}) {
     const s = this.settings.get();
     const wanted = new Set(s.channels.map((c) => c.toLowerCase()));
     const hidden = new Set(s.hiddenGames);
     return this.allGames().filter((g) => {
       if (hidden.has(g.id)) return false;
       if (!s.includeFinal && g.state === 'post') return false;
-      if (s.onlyWithOdds && !g.odds) return false;
+      if (!ignoreOdds && s.onlyWithOdds && !g.odds) return false;
       if (wanted.size && !g.channels.some((c) => wanted.has(c.toLowerCase()))) return false;
       return true;
     });

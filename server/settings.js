@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   channels: [],
   hiddenGames: [],
   daysAhead: 1,
+  daysBack: 1, // with includeFinal: also show finished games from this many past days
   pollSeconds: 30,
   includeFinal: false,
   onlyWithOdds: true,

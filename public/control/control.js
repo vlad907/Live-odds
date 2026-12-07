@@ -27,7 +27,7 @@
     const key = el.dataset.key;
     const read = () => {
       if (el.type === 'checkbox') return el.checked;
-      if (el.type === 'range' || key === 'daysAhead') return Number(el.value);
+      if (el.type === 'range' || key === 'daysAhead' || key === 'daysBack') return Number(el.value);
       return el.value;
     };
     const evt = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
