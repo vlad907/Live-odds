@@ -27,6 +27,17 @@ jobs:
           path: |
             dist/LiveOdds-Setup-*.exe
             dist/latest.yml
+      # Installs the last release, updates it to this build and checks what it sends.
+      - name: Install and run it
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          # on a tag, the newest release is this one and has no installer yet
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(any(.assets[]; .name | endswith(".exe")))][0].tag_name')
+          gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern 'LiveOdds-Setup-*.exe' --dir last-release
+          node scripts/windows-check.mjs last-release/LiveOdds-Setup-*.exe dist/LiveOdds-Setup-*.exe
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
