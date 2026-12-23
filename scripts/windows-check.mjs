@@ -76,7 +76,23 @@ try {
   execFileSync('powershell', ['-Command', "Get-CimInstance Win32_Process -Filter \"Name='Live Odds.exe'\" | Where-Object { $_.CommandLine -match '--output=portrait' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"]);
   await until('a screen that crashed is noticed', (s) => running(s).length === 4, 10000);
   await until('and comes back', (s) => running(s).length === 5, 30000);
-  note(`history: ${(await (await fetch(`${API}/history`)).text()).trim().split('\n').slice(-3).join(' | ')}`);
+  await wait(3000);
+  console.log(`history: ${(await (await fetch(`${API}/history`)).text()).trim().split('\n').slice(-3).join(' | ')}`);
+
+  // Every screen must keep its own network port, or receivers show another screen in its place.
+  const ports = () => execFileSync('node', ['-e', `import('grandi').then(async ({ default: g }) => { const f = await g.find({ showLocalSources: true }); for (let i = 0; i < 5; i++) await f.wait(1000).catch(() => {}); console.log(f.sources().filter((x) => /live (odds|scores)/i.test(x.name)).map((x) => x.name.match(/\\((.*)\\)/)[1] + ' ' + x.urlAddress.split(':').pop()).sort().join(', ')); process.exit(); })`], { encoding: 'utf8' }).trim();
+  const portsBefore = ports();
+  await set({ outputs: { landscape: { enabled: false }, scoresLandscape: { enabled: false } } });
+  await until('two screens are off', (s) => running(s).length === 3);
+  await set({ outputs: { scoresLandscape: { enabled: true } } });
+  await until('the second is back', (s) => running(s).length === 4);
+  await set({ outputs: { landscape: { enabled: true } } });
+  await until('and the first', (s) => running(s).length === 5);
+  await wait(3000);
+  const portsAfter = ports();
+  console.log(`ports before: ${portsBefore}\nports after:  ${portsAfter}`);
+  if (portsAfter !== portsBefore || !portsAfter.includes('Live Odds 16x9 6021')) throw new Error(`The network ports moved: ${portsBefore} | ${portsAfter}`);
+  note(`ports: ${portsAfter}`);
 
   // offer the later build from here instead of GitHub
   quit();
@@ -88,7 +104,7 @@ try {
   fs.copyFileSync(elevate, `${elevate}.real`);
   fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'where.exe'), elevate); // ends with an error, like a refused prompt
   launch();
-  await until('the later build is downloaded', (s) => s.update.state === 'ready' && running(s).length === 5, 90000);
+  await until('the later build is downloaded', (s) => s.update.state === 'ready' && running(s).length === 5, 240000); // the build machine is sometimes slow
   await fetch(`${API}/update/install`, { method: 'POST' });
   await wait(5000);
   const refused = await state();

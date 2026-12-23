@@ -1,5 +1,6 @@
 // Desktop host: runs the data server, a control window, and one process per enabled
 // output, which draws its page and sends it as an NDI source (output.js).
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,27 @@ const outputKey = process.argv.find((a) => a.startsWith('--output='))?.slice('--
 if (process.env.LIVE_ODDS_DATA) app.setPath('userData', process.env.LIVE_ODDS_DATA);
 const history = new History(path.join(app.getPath('userData'), 'outputs.log'));
 
+// NDI has no setting for a source's port: it takes the first free one from 5961 up. So the free
+// ones below the wanted port are held while a source starts. NDI_PORT is well above where other
+// NDI programs on the same PC end up. If it doesn't work out, NDI just picks another port.
+const NDI_FIRST_PORT = 5961;
+const NDI_PORT = 6021;
+
+async function holdPortsBelow(port) {
+  const held = [];
+  await Promise.all(Array.from({ length: port - NDI_FIRST_PORT }, (_, i) => new Promise((resolve) => {
+    const server = net.createServer((socket) => socket.destroy());
+    server.once('error', resolve); // in use already, which is just as good
+    server.listen({ port: NDI_FIRST_PORT + i, host: '0.0.0.0', exclusive: true }, () => {
+      held.push(server);
+      resolve();
+    });
+  })));
+  return () => held.forEach((server) => server.close());
+}
+
+let lastStart = Promise.resolve(); // outputs start one at a time, or they would hold each other's port
+
 /** The running process of one output (see output.js), started again if it dies. */
 class Output {
   constructor(key, cfg) {
@@ -28,7 +50,21 @@ class Output {
     this.start();
   }
 
+  // Receivers reconnect by port, so a screen that took another one's port would show up in its
+  // place. Each one therefore always gets its own.
   start() {
+    lastStart = lastStart.then(async () => {
+      if (this.stopped) return;
+      const free = await holdPortsBelow(NDI_PORT + Object.keys(SIZES).indexOf(this.key));
+      if (!this.stopped) {
+        this.spawn();
+        await this.sending();
+      }
+      free();
+    });
+  }
+
+  spawn() {
     const args = [...process.argv.slice(1).filter((a) => a !== '--hidden'), `--output=${this.key}`];
     this.child = spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
     this.child.on('message', (msg) => {
@@ -50,7 +86,7 @@ class Output {
   }
 
   send() {
-    this.child.send({ cfg: this.cfg, port: PORT }, () => {}); // if it has died, 'close' deals with it
+    this.child?.send({ cfg: this.cfg, port: PORT }, () => {}); // if it has died, 'close' deals with it
   }
 
   setFps(fps) {
@@ -62,10 +98,15 @@ class Output {
     return this.last;
   }
 
+  // Resolves once it has its NDI source, or has had long enough to get one.
+  async sending() {
+    for (let i = 0; i < 200 && !this.last.running && !this.stopped; i++) await new Promise((r) => setTimeout(r, 50));
+  }
+
   // Resolves once it is gone, so that its NDI name is free again.
   stop() {
     this.stopped = true;
-    this.child.kill();
+    this.child?.kill();
     return this.gone;
   }
 }
