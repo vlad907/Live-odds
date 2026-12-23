@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from 'electron';
 import grandi, { FourCC, FrameType } from 'grandi';
 import { startServer } from '../server/server.js';
+import { History } from './history.js';
 import { Updater } from './updater.js';
 
 const PORT = Number(process.env.PORT) || 4777;
@@ -23,6 +24,15 @@ const SIZES = {
   homePortrait: { w: 1080, h: 1920, label: 'Home team 9:16', url: '/team/?layout=portrait&side=home' },
 };
 
+// A screen that hasn't changed for STILL_AFTER_MS is sent STILL_FPS times a second instead of
+// its full rate: every frame sent is encoded here and decoded by each receiver, changed or not.
+// Receivers call a source lost after a second or two of silence, so it never goes quieter.
+const STILL_AFTER_MS = 500;
+const STILL_FPS = 5;
+const QUIET_SECONDS = 3; // without a frame before it goes in the history
+
+const history = new History(path.join(app.getPath('userData'), 'outputs.log'));
+
 class NdiOutput {
   constructor(key, cfg) {
     this.key = key;
@@ -32,10 +42,15 @@ class NdiOutput {
     this.win = null;
     this.busy = false;
     this.lastFrame = null;
+    this.unsent = false; // lastFrame was painted while another was being sent
+    this.lastPaint = 0;
     this.lastSent = 0;
     this.sentCount = 0;
     this.fpsActual = 0;
     this.error = null;
+    this.quiet = 0; // seconds without a frame sent
+    this.wasQuiet = false;
+    this.receivers = 0;
   }
 
   async start() {
@@ -44,7 +59,7 @@ class NdiOutput {
       this.sender = await grandi.send({ name: this.cfg.ndiName, clockVideo: false, clockAudio: false });
     } catch (err) {
       this.error = `NDI sender failed: ${err.message}`;
-      console.error(this.error);
+      history.add(`"${this.cfg.ndiName}" ${this.error}`);
       return;
     }
 
@@ -62,20 +77,22 @@ class NdiOutput {
     this.win.setContentSize(w, h);
     this.win.webContents.setFrameRate(this.cfg.fps);
     this.win.webContents.on('paint', (_e, _dirty, image) => this.onPaint(image));
-    this.win.webContents.on('render-process-gone', () => setTimeout(() => this.win?.reload(), 1000));
+    this.win.webContents.on('render-process-gone', (_e, details) => {
+      history.add(`"${this.cfg.ndiName}" page stopped (${details.reason}), loading it again`);
+      setTimeout(() => this.win?.reload(), 1000);
+    });
     await this.win.loadURL(`http://127.0.0.1:${PORT}${this.size.url}&ndi=1`);
 
     // Chromium only paints when something changes; resend the last frame so
     // receivers keep a steady stream even if the graphics are momentarily still.
-    this.keepAlive = setInterval(() => {
-      if (this.lastFrame && Date.now() - this.lastSent > 1000 / this.cfg.fps) this.send(this.lastFrame);
-    }, Math.round(1000 / this.cfg.fps));
+    this.startKeepAlive();
 
     this.fpsTimer = setInterval(() => {
       this.fpsActual = this.sentCount;
       this.sentCount = 0;
+      this.watch();
     }, 1000);
-    console.log(`NDI "${this.cfg.ndiName}" (${w}x${h} @ ${this.cfg.fps}fps) started`);
+    history.add(`"${this.cfg.ndiName}" on (${w}x${h}, ${this.cfg.fps} fps)`);
   }
 
   onPaint(image) {
@@ -84,6 +101,8 @@ class NdiOutput {
     const s = img.getSize();
     if (s.width !== w || s.height !== h) img = img.resize({ width: w, height: h, quality: 'good' });
     this.lastFrame = img.toBitmap(); // BGRA on macOS / Windows
+    this.lastPaint = Date.now();
+    this.unsent = true;
     this.send(this.lastFrame);
   }
 
@@ -91,6 +110,7 @@ class NdiOutput {
     if (!this.sender || this.busy) return; // drop frames rather than queueing latency
     const { w, h } = this.size;
     this.busy = true;
+    this.unsent = false;
     this.lastSent = Date.now();
     this.sender
       .video({
@@ -117,12 +137,32 @@ class NdiOutput {
       });
   }
 
+  // Once a second: notes in the history when frames stop or start again, and when a receiver comes or goes.
+  watch() {
+    const name = `"${this.cfg.ndiName}"`;
+    this.quiet = this.fpsActual ? 0 : this.quiet + 1;
+    if (this.quiet === QUIET_SECONDS) history.add(`${name} stopped sending frames${this.error ? `: ${this.error}` : this.busy ? ': NDI has not taken the last one' : ''}`);
+    if (!this.quiet && this.wasQuiet) history.add(`${name} is sending frames again`);
+    this.wasQuiet = this.quiet >= QUIET_SECONDS || (this.wasQuiet && this.quiet > 0);
+    const receivers = this.sender.connections();
+    if (receivers !== this.receivers) history.add(`${name} has ${receivers} receiver${receivers === 1 ? '' : 's'} (had ${this.receivers})`);
+    this.receivers = receivers;
+  }
+
   setFps(fps) {
     this.cfg.fps = fps;
     this.win?.webContents.setFrameRate(fps);
+    this.startKeepAlive();
+  }
+
+  startKeepAlive() {
+    const { fps } = this.cfg;
     clearInterval(this.keepAlive);
     this.keepAlive = setInterval(() => {
-      if (this.lastFrame && Date.now() - this.lastSent > 1000 / fps) this.send(this.lastFrame);
+      if (!this.lastFrame) return;
+      const now = Date.now();
+      const still = !this.unsent && now - this.lastPaint > STILL_AFTER_MS;
+      if (now - this.lastSent > 1000 / (still ? Math.min(STILL_FPS, fps) : fps)) this.send(this.lastFrame);
     }, Math.round(1000 / fps));
   }
 
@@ -160,7 +200,7 @@ async function reconcile(settings) {
       if (cur) {
         cur.stop();
         delete outputs[key];
-        console.log(`NDI ${key} stopped`);
+        history.add(`"${cur.cfg.ndiName}" turned off in the settings`);
       }
       continue;
     }
@@ -270,6 +310,7 @@ function problem(title, message) {
 }
 
 async function boot() {
+  history.add(`Live Odds ${app.getVersion()} started`);
   if (!grandi.isSupportedCPU()) {
     problem('NDI unavailable', 'This CPU is not supported by the NDI SDK. Graphics will still be served over HTTP.');
   }
@@ -281,6 +322,7 @@ async function boot() {
       settingsFile: path.join(app.getPath('userData'), 'settings.json'),
       outputStatus: () => Object.fromEntries(Object.keys(SIZES).map((k) => [k, outputs[k] ? outputs[k].status() : { running: false }])),
       updater,
+      history,
       idleWhenOff: SERVICE,
       firstRun: SERVICE ? { outputs: { landscape: { enabled: false }, portrait: { enabled: false } } } : undefined,
     });

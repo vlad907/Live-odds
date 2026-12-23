@@ -25,9 +25,9 @@ export function lanAddresses() {
  * ticker renderer. `outputStatus` is a callback the Electron host uses to report
  * NDI sender state; standalone mode leaves it empty. `updater` (optional) exposes
  * the in-app updater: { info, check(), install() }. `firstRun` changes a new
- * installation's defaults; `idleWhenOff` asks the feed for nothing while every output is off.
+ * installation's defaults; `history` (optional) is served as text at /api/history; `idleWhenOff` asks the feed for nothing while every output is off.
  */
-export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}), updater = null, firstRun, idleWhenOff = false }) {
+export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}), updater = null, history = null, firstRun, idleWhenOff = false }) {
   const settings = new SettingsStore(settingsFile, firstRun);
   const odds = new OddsService(settings, { idleWhenOff });
 
@@ -81,6 +81,7 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
 
   // Read-only, and nothing private in it: Bluvu's editor shows it from its own address.
   app.get('/api/state', (_req, res) => res.set('Access-Control-Allow-Origin', '*').json(snapshot()));
+  app.get('/api/history', (_req, res) => res.type('text').send(history?.read() ?? ''));
   app.post('/api/settings', (req, res) => res.json(settings.update(req.body || {})));
   app.post('/api/refresh', (_req, res) => {
     odds.poll();

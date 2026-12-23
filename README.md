@@ -199,6 +199,7 @@ a snapshot of each. If discovery finds nothing, set `NDI_IPS` to the sender's IP
 electron/main.js       desktop host: tray, run-at-login, offscreen renderers → NDI (grandi)
 build/installer.nsh    Windows installer extras (firewall rule, cleanup)
 scripts/               icon generator, NDI binary fetcher, NDI output checker
+electron/history.js    when each output started, stopped or lost its receivers (outputs.log, GET /api/history)
 server/server.js       Express + WebSocket API (state, settings)
 server/odds-service.js polling, normalization, line-movement tracking, demo mode
 server/settings.js     persisted settings (Electron userData/settings.json, or ./data)
