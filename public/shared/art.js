@@ -123,7 +123,7 @@ function teamArt(team, leagueKey, { logos = true, flip = false, onReady } = {}) 
   } else if (logos && pictureReady(team.logo, onReady)) {
     const x = flip ? 154 : 246;
     body = `${outlined(comet.edge, '#ffb300', FLAME)}<circle cx="${x}" cy="236" r="158" fill="${INK}"/><circle cx="${x}" cy="236" r="146" fill="#fff"/>
-      <image href="${safe(team.logo)}" x="${x - 112}" y="124" width="224" height="224"/>`;
+      <image href="${safe(team.logo)}" x="${x - 122}" y="114" width="244" height="244"/>`;
   } else if (MASCOTS[team.mascot]) {
     const m = MASCOTS[team.mascot];
     body = outlined(m.edge, m.fill, m.art);
