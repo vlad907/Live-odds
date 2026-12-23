@@ -1,0 +1,33 @@
+name: Try the install block
+on: { push: { branches: ['try-install-1.3.0'] } }
+permissions: { contents: read, actions: read }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p w/v1.3.0 w/bad
+          gh run download 51457501562 -R "$GITHUB_REPOSITORY" -n LiveOdds-Windows-Installer -D w/v1.3.0
+          gh release download v1.0.3 -R "$GITHUB_REPOSITORY" -p 'LiveOdds-Setup-*.exe' -D w/bad
+          gh release download v1.2.0 -R "$GITHUB_REPOSITORY" -p 'LiveOdds-Setup-1.2.0.exe' -D w
+          ls -R w
+      - shell: powershell
+        run: |
+          (Start-Process python -ArgumentList '-m http.server 8123 -d w' -PassThru).Id
+          New-Item -ItemType Directory -Force "$env:APPDATA\Live Odds" | Out-Null
+          '{"leagues":[],"demoMode":true,"display":{"title":"KEPT"},"outputs":{"awayLandscape":{"enabled":true},"scoresPortrait":{"enabled":true}}}' | Set-Content "$env:APPDATA\Live Odds\settings.json" -Encoding ascii
+          Start-Process w\LiveOdds-Setup-1.2.0.exe -ArgumentList '/S' -Wait
+          Start-Process "$env:ProgramFiles\Live Odds\Live Odds.exe"; Start-Sleep 15
+          function Json($exe) { $h = (Get-FileHash $exe).Hash.ToLower(); "{`"assets`":[{`"name`":`"LiveOdds-Setup-1.3.0.exe`",`"digest`":`"sha256:$h`",`"browser_download_url`":`"http://127.0.0.1:8123/$($exe.Replace('w/',''))`"}]}" | Set-Content w\v1.3.0.json -Encoding ascii }
+          $src = Get-Content fix.ps1 -Raw
+          '===== not published yet'; Invoke-Expression $src
+          # the real addresses, but 1.3.0 from this machine
+          $src = $src.Replace('Invoke-RestMethod "$api/v$v"', 'Invoke-RestMethod $(if ($v -eq "1.3.0") { "http://127.0.0.1:8123/v1.3.0.json" } else { "$api/v$v" })')
+          '===== a 1.3.0 that never reports in'; Json 'w/bad/LiveOdds-Setup-1.0.3.exe'; Invoke-Expression $src
+          '===== the real 1.3.0'; Json 'w/v1.3.0/LiveOdds-Setup-1.3.0.exe'; Invoke-Expression $src
+          $s = Invoke-RestMethod http://127.0.0.1:4777/api/state; "END version $($s.version) title $($s.settings.display.title)"
+          if ($s.version -ne '1.3.0' -or $s.settings.display.title -ne 'KEPT') { exit 1 }
