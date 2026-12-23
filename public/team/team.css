@@ -1,0 +1,38 @@
+/* One team's half of a game, filling one TV. Sizes are in px on a 1920x1080 or 1080x1920
+   stage that team.js scales to the window. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+#stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #05070c; color: #fff; font-family: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif; font-weight: 800; }
+#stage.landscape { width: 1920px; height: 1080px; }
+#stage.portrait { width: 1080px; height: 1920px; }
+[hidden] { display: none !important; }
+
+#panel { position: absolute; inset: 0; background: var(--c); color: var(--ink); }
+#panel > * { position: absolute; }
+#slash { inset: 0; background: rgba(0, 0, 0, .2); clip-path: polygon(0 0, 44% 0, 24% 100%, 0 100%); }
+.home #slash { transform: scaleX(-1); }
+#art svg { display: block; width: 100%; height: 100%; }
+#name { line-height: 1.15; white-space: nowrap; }
+#score { line-height: .8; text-align: center; font-variant-numeric: tabular-nums; }
+#score span { display: inline-block; }
+#plus { font-size: 260px; line-height: 1; color: #fff; -webkit-text-stroke: 20px #120c14; paint-order: stroke fill; opacity: 0; }
+#bar { left: 0; right: 0; bottom: 0; height: 128px; box-sizing: border-box; padding: 0 60px; display: flex; align-items: center; justify-content: space-between; background: #0b0b12; color: #fff; font-size: 76px; font-weight: 700; white-space: nowrap; }
+#notice { font-size: 44px; color: #ffd21f; }
+#status.live { color: var(--accent); }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 110px; color: #8b93a7; }
+
+.landscape #name { left: 60px; right: 60px; top: 28px; font-size: 172px; }
+.landscape #art { left: 40px; top: 230px; width: 700px; height: 700px; }
+.landscape #score { right: 20px; width: 1140px; top: 300px; font-size: 720px; }
+.landscape #score.record { top: 440px; font-size: 360px; }
+.landscape #plus { right: 60px; top: 230px; }
+.landscape.home #name { text-align: right; }
+.landscape.home #art { left: auto; right: 40px; }
+.landscape.home #score { right: auto; left: 20px; }
+.landscape.home #plus { right: auto; left: 60px; }
+
+.portrait #name { left: 50px; right: 50px; top: 40px; text-align: center; font-size: 190px; }
+.portrait #art { left: 140px; top: 270px; width: 800px; height: 800px; }
+.portrait #score { left: 0; right: 0; top: 1150px; font-size: 700px; }
+.portrait #score.record { top: 1300px; font-size: 360px; }
+.portrait #plus { right: 60px; top: 900px; }
+.portrait #bar { font-size: 68px; }

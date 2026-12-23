@@ -20,6 +20,11 @@ export const DEFAULT_SETTINGS = {
     // Off until someone turns them on, so an update never adds load by itself.
     scoresLandscape: { enabled: false, ndiName: 'Live Scores 16x9', fps: 30 },
     scoresPortrait: { enabled: false, ndiName: 'Live Scores 9x16', fps: 30 },
+    // One game across two TVs, one team on each.
+    awayLandscape: { enabled: false, ndiName: 'Live Scores Away 16x9', fps: 30 },
+    homeLandscape: { enabled: false, ndiName: 'Live Scores Home 16x9', fps: 30 },
+    awayPortrait: { enabled: false, ndiName: 'Live Scores Away 9x16', fps: 30 },
+    homePortrait: { enabled: false, ndiName: 'Live Scores Home 9x16', fps: 30 },
   },
   // The Live Scores screens. Leagues, TV channels and hidden games are shared with the odds.
   scores: {
@@ -30,6 +35,8 @@ export const DEFAULT_SETTINGS = {
     showFinals: true,
     showOdds: false,
     animate: true, // a takeover for goals, touchdowns and runs; a pop for basketball
+    takeover: true, // the big ones fill the whole screen, at most every 30 s where many games show
+    splitGame: 'auto', // the game shown across two TVs: a game id, or auto for a live one
   },
   display: {
     style: 'cards', // cards | board (sportsbook-style odds board)

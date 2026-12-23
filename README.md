@@ -57,15 +57,16 @@ The app broadcasts two NDI sources on the LAN:
 - `<PC NAME> (Live Odds 16x9)`: 1920×1080
 - `<PC NAME> (Live Odds 9x16)`: 1080×1920
 
-Two more can be turned on in the control panel (off by default):
+More can be turned on in the control panel (off by default):
 
 - `<PC NAME> (Live Scores 16x9)`: 1920×1080
 - `<PC NAME> (Live Scores 9x16)`: 1080×1920
+- `<PC NAME> (Live Scores Away 16x9)` and `(Live Scores Home 16x9)`: one game across two TVs, also as `9x16`
 
 Any NDI receiver on the same network can pull them directly. You don't need OBS
 or any other software on the sending PC. Examples: NDI Studio Monitor (free, in
 NDI Tools), hardware NDI decoders, NDI-enabled displays, PTZ/switcher inputs,
-vMix or TriCaster. Both outputs can be turned off or renamed in the control
+vMix or TriCaster. Every output can be turned off or renamed in the control
 panel.
 
 The control panel can be opened from the tray icon, or from any device on the
@@ -127,6 +128,25 @@ If the feed stops, the last scores stay up marked "delayed" after 3 minutes and
 are removed after 15. Leagues, TV channels and hidden games are shared with the
 odds; everything else is under *Live Scores screens* in the control panel.
 
+### Scoring celebrations
+
+For a goal, touchdown, field goal or run, the team's logo flies in and fills the whole
+screen for about five seconds. With many games on screen that happens at most every 30
+seconds; the scores in between stay on their own card, as before. Turn it off with *Fill the
+whole screen for goals, touchdowns and runs*.
+
+With *Team logos* off (*Look & motion*), no logo is shown on any screen, and a burning
+ball in the team's color flies in instead. To use your own picture for a team, on or off,
+put it in a `team-art` folder beside `settings.json`, named by league and team
+abbreviation: `nfl-KC.png`, `nhl-SJ.svg`. Square with a transparent background works best.
+
+### One game on two TVs
+
+The away team fills one TV and the home team the other. Turn on an *Away team* and a *Home
+team* output and hang the away team on the left: when a team scores, its logo flies
+across the other team's screen and lands on its own. Pick the game under *One game on
+two TVs*, or leave it on automatic, which stays with a live game until it ends.
+
 ## Choosing what's shown
 
 | Control | Effect |
@@ -184,6 +204,8 @@ server/odds-service.js polling, normalization, line-movement tracking, demo mode
 server/settings.js     persisted settings (Electron userData/settings.json, or ./data)
 public/render/         the broadcast graphics (16:9 and 9:16)
 public/scores/         the Live Scores screens (16:9 and 9:16)
+public/team/           one team's half of a game, for two TVs side by side
+public/shared/         the scoring celebration and its artwork
 public/control/        operator GUI
 ```
 

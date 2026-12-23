@@ -34,6 +34,15 @@
         <label class="toggle"><input type="checkbox" data-key="scores.showFinals"><span>Show final scores</span></label>
         <label class="toggle"><input type="checkbox" data-key="scores.showOdds"><span>Show the spread and total under each game</span></label>
         <label class="toggle"><input type="checkbox" data-key="scores.animate"><span>Animate when a team scores</span></label>
+        <label class="toggle"><input type="checkbox" data-key="scores.takeover"><span>Fill the whole screen for goals, touchdowns and runs</span></label>
+        <p class="hint">With many games on screen, that happens at most every 30 seconds; other scores animate on their own game. The team logo flies in, or our own artwork if Team logos is off below.</p>
+      </section>
+
+      <section class="panel">
+        <h2>One game on two TVs</h2>
+        <p class="hint">The away team fills one TV and the home team the other. Turn on an Away and a Home output above, and hang the away team on the left.</p>
+        <label class="field"><span>Game</span><select id="splitGame" data-key="scores.splitGame"></select></label>
+        <p class="hint" id="splitNow"></p>
       </section>
 
       <section class="panel" id="updatePanel" hidden>
@@ -108,8 +117,9 @@
         <div class="row gap preview-tabs">
           <button class="btn small on" data-preview="render">Live Odds</button>
           <button class="btn small" data-preview="scores">Live Scores</button>
+          <button class="btn small" data-preview="team">One game, two TVs</button>
         </div>
-        <div class="previews">
+        <div class="previews" id="oneScreen">
         <div class="preview landscape">
           <div class="preview-head"><b>16:9</b><a target="_blank" href="/render/?layout=landscape">open ↗</a></div>
           <div class="frame"><iframe src="/render/?layout=landscape" title="16:9 preview"></iframe></div>
@@ -117,6 +127,16 @@
         <div class="preview portrait">
           <div class="preview-head"><b>9:16</b><a target="_blank" href="/render/?layout=portrait">open ↗</a></div>
           <div class="frame"><iframe src="/render/?layout=portrait" title="9:16 preview"></iframe></div>
+        </div>
+        </div>
+        <div class="previews pair" id="twoScreens" hidden>
+        <div class="preview landscape">
+          <div class="preview-head"><b>Away team</b><a target="_blank" href="/team/?layout=landscape&amp;side=away">open ↗</a></div>
+          <div class="frame"><iframe loading="lazy" src="/team/?layout=landscape&amp;side=away" title="Away team preview"></iframe></div>
+        </div>
+        <div class="preview landscape">
+          <div class="preview-head"><b>Home team</b><a target="_blank" href="/team/?layout=landscape&amp;side=home">open ↗</a></div>
+          <div class="frame"><iframe loading="lazy" src="/team/?layout=landscape&amp;side=home" title="Home team preview"></iframe></div>
         </div>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,12 +35,37 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
   app.use(express.static(PUBLIC));
   app.get('/', (_req, res) => res.redirect('/control/'));
 
+  // Pictures the venue supplies for its teams: team-art/<league>-<team>.png beside the settings file.
+  const artDir = path.join(path.dirname(settingsFile), 'team-art');
+  app.use('/team-art', express.static(artDir));
+  let artFiles = new Map();
+  let artRead = 0;
+  const withArt = (game) => {
+    if (!game) return game;
+    if (Date.now() - artRead > 10000) {
+      artRead = Date.now();
+      let names = [];
+      try {
+        names = fs.readdirSync(artDir);
+      } catch {
+        // no folder: nobody has added any
+      }
+      artFiles = new Map(names.filter((n) => /\.(png|svg|webp|jpe?g)$/i.test(n)).map((n) => [n.replace(/\.\w+$/, '').toLowerCase(), n]));
+    }
+    const add = (team) => {
+      const file = artFiles.get(`${game.leagueKey}-${team.abbr}`.toLowerCase());
+      return file ? { ...team, art: `/team-art/${encodeURIComponent(file)}` } : team;
+    };
+    return { ...game, away: add(game.away), home: add(game.home) };
+  };
+
   const snapshot = () => ({
     type: 'state',
     settings: settings.get(),
     games: odds.shownGames(),
     allGames: odds.allGames(),
-    scoreGames: odds.scoreGames(),
+    scoreGames: odds.scoreGames().map(withArt),
+    splitGame: withArt(odds.splitGame()),
     channelCounts: odds.channelCounts(),
     commonChannels: COMMON_CHANNELS,
     leagues: Object.fromEntries(Object.entries(LEAGUES).map(([k, v]) => [k, v.label])),

@@ -12,6 +12,7 @@
   };
   const SCORED_MS = 20000; // how long a new score stays highlighted
   const CELEBRATE_MS = 4200;
+  const TAKEOVER_GAP_MS = 30000; // on a busy night most scores stay on their own card
   const DELAYED_MS = 3 * 60 * 1000;
 
   const $ = (id) => document.getElementById(id);
@@ -28,6 +29,8 @@
 
   let bigScores = []; // goals, touchdowns and runs waiting for their moment
   let celebrating = false;
+  let lastTakeover = 0;
+  const party = new Celebration(stage, SIZE.w, SIZE.h, $('grid'));
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -132,17 +135,6 @@
     if (turned) grid.animate([{ opacity: 0 }, { opacity: 1 }], 350);
   }
 
-  // What to shout for `n` new points. Basketball scores every few seconds, so it gets no
-  // takeover, only the pop in popScore(). The feed gives totals, so a touchdown usually
-  // arrives as 6, or as 7 or 8 once the extra points are in.
-  function shout(g, n) {
-    const sport = g.leagueKey;
-    if (sport === 'nfl' || sport === 'ncaaf') return n >= 6 && n <= 8 ? 'TOUCHDOWN' : n === 3 ? 'FIELD GOAL' : n > 8 ? `+${n}` : '';
-    if (sport === 'nhl' || sport === 'mls' || sport === 'epl') return n === 1 ? 'GOAL' : `${n} GOALS`;
-    if (sport === 'mlb') return n === 1 ? 'RUN SCORES' : `${n} RUNS SCORE`;
-    return '';
-  }
-
   const cardOf = (id) => [...document.querySelectorAll('article')].find((el) => el.dataset.id === id);
 
   function popScore(id, side) {
@@ -166,6 +158,16 @@
 
     const g = games[at];
     const t = g[side];
+    if (settings.scores.takeover && Date.now() - lastTakeover > TAKEOVER_GAP_MS) {
+      lastTakeover = Date.now();
+      const art = teamArt(t, g.leagueKey, { logos: settings.display.showLogos });
+      party.play({ team: { color: t.color, name: plainName(g, t) }, word: text, dir: 1, role: 'scorer', art, onEnd: () => {
+        celebrating = false;
+        popScore(id, side);
+        celebrate();
+      } });
+      return;
+    }
     const [r, gr, b] = [1, 3, 5].map((i) => parseInt(t.color.slice(i, i + 2), 16) || 0);
     const w = card.offsetWidth;
     const h = card.offsetHeight;
@@ -217,7 +219,7 @@
         if (more > 0) {
           scoredAt.set(key, Date.now());
           if (settings.scores.animate) {
-            const text = shout(g, more);
+            const text = shout(g.leagueKey, more);
             if (text) bigScores.push({ id: g.id, side, text });
             else pops.push([g.id, side]);
           }
@@ -242,6 +244,8 @@
       if (msg.type !== 'state') return;
       settings = msg.settings;
       games = msg.scoreGames;
+      // fetched ahead, so they are ready the moment a team scores
+      for (const g of games) if (g.state === 'in') for (const t of [g.away, g.home]) { pictureReady(t.art); if (settings.display.showLogos) pictureReady(t.logo); }
       const pops = trackScores();
       render();
       for (const [id, side] of pops) popScore(id, side);

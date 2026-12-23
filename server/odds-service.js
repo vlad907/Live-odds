@@ -131,8 +131,8 @@ function demoGames() {
       start: new Date(now + (live ? -3600e3 : (i + 1) * 3600e3)).toISOString(),
       state: live ? 'in' : 'pre',
       statusText: live ? ['Q3 8:41', '2nd 4:12', 'P2 11:03'][i] : '',
-      away: { abbr: a[0], name: a[1], full: a[1], logo: '', color: a[2], score: live ? String(10 + i * 7) : null, record: '6-4' },
-      home: { abbr: h[0], name: h[1], full: h[1], logo: '', color: h[2], score: live ? String(14 + i * 5) : null, record: '7-3' },
+      away: { abbr: a[0], mascot: a[0], name: a[1], full: a[1], logo: '', color: a[2], score: live ? String(10 + i * 7) : null, record: '6-4' },
+      home: { abbr: h[0], mascot: h[0], name: h[1], full: h[1], logo: '', color: h[2], score: live ? String(14 + i * 5) : null, record: '7-3' },
       channels: [DEMO_CHANNELS[i % DEMO_CHANNELS.length]],
       odds: {
         provider: 'Demo Book', details: '',
@@ -147,7 +147,8 @@ function demoGames() {
   return games;
 }
 
-const scoresOn = (s) => s.outputs.scoresLandscape.enabled || s.outputs.scoresPortrait.enabled;
+const ODDS_OUTPUTS = ['landscape', 'portrait'];
+const scoresOn = (s) => Object.entries(s.outputs).some(([key, o]) => o.enabled && !ODDS_OUTPUTS.includes(key));
 
 // ---- service --------------------------------------------------------------
 export class OddsService extends EventEmitter {
@@ -408,6 +409,18 @@ export class OddsService extends EventEmitter {
       if (g.leagueKey.startsWith('ncaa') && !g.home.rank && !g.away.rank) return false;
       return Math.abs(new Date(g.start).getTime() - now) < SCORES_WINDOW_MS;
     });
+  }
+
+  // The game shown across two TVs. The server picks it so both always agree. Left on auto it
+  // stays with a live game until that ends, then moves to the next live, upcoming or final one.
+  splitGame() {
+    const picked = this.games.get(this.settings.get().scores.splitGame);
+    if (picked) return picked;
+    const games = this.scoreGames();
+    const current = games.find((g) => g.id === this.splitId);
+    const next = current?.state === 'in' ? current : games.find((g) => g.state === 'in') || current || games[0] || null;
+    this.splitId = next?.id;
+    return next;
   }
 
   channelCounts() {

@@ -106,6 +106,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .ostat { font-size: 12px; }
 
 .previews { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.4fr); gap: 16px; align-items: start; }
+.previews.pair { grid-template-columns: 1fr 1fr; }
 .preview-head { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
 .preview-head a { color: var(--accent); text-decoration: none; }
 .frame { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--edge); background: #000; }

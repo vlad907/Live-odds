@@ -17,6 +17,10 @@ const SIZES = {
   portrait: { w: 1080, h: 1920, label: '9:16', url: '/render/?layout=portrait' },
   scoresLandscape: { w: 1920, h: 1080, label: 'Scores 16:9', url: '/scores/?layout=landscape' },
   scoresPortrait: { w: 1080, h: 1920, label: 'Scores 9:16', url: '/scores/?layout=portrait' },
+  awayLandscape: { w: 1920, h: 1080, label: 'Away team 16:9', url: '/team/?layout=landscape&side=away' },
+  homeLandscape: { w: 1920, h: 1080, label: 'Home team 16:9', url: '/team/?layout=landscape&side=home' },
+  awayPortrait: { w: 1080, h: 1920, label: 'Away team 9:16', url: '/team/?layout=portrait&side=away' },
+  homePortrait: { w: 1080, h: 1920, label: 'Home team 9:16', url: '/team/?layout=portrait&side=home' },
 };
 
 class NdiOutput {

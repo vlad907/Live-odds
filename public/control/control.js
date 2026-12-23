@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let state = null;
-  const NDI_LABELS = { landscape: '16:9', portrait: '9:16', scoresLandscape: 'Scores 16:9', scoresPortrait: 'Scores 9:16' };
+  const NDI_LABELS = { landscape: '16:9', portrait: '9:16', scoresLandscape: 'Scores 16:9', scoresPortrait: 'Scores 9:16', awayLandscape: 'Away 16:9', homeLandscape: 'Home 16:9', awayPortrait: 'Away 9:16', homePortrait: 'Home 9:16' };
 
   // ---------- settings I/O ----------
   const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
@@ -64,6 +64,10 @@
       ['portrait', 'Live Odds 9:16 · 1080×1920'],
       ['scoresLandscape', 'Live Scores 16:9 · 1920×1080'],
       ['scoresPortrait', 'Live Scores 9:16 · 1080×1920'],
+      ['awayLandscape', 'Away team 16:9 · 1920×1080'],
+      ['homeLandscape', 'Home team 16:9 · 1920×1080'],
+      ['awayPortrait', 'Away team 9:16 · 1080×1920'],
+      ['homePortrait', 'Home team 9:16 · 1080×1920'],
     ]) {
       const o = s.outputs[key];
       const info = st[key] || {};
@@ -101,12 +105,28 @@
     const page = e.target.dataset.preview;
     if (!page) return;
     for (const b of document.querySelectorAll('[data-preview]')) b.classList.toggle('on', b === e.target);
+    $('oneScreen').hidden = page === 'team';
+    $('twoScreens').hidden = page !== 'team';
+    if (page === 'team') return;
     for (const layout of ['landscape', 'portrait']) {
       const url = `/${page}/?layout=${layout}`;
       document.querySelector(`.preview.${layout} iframe`).src = url;
       document.querySelector(`.preview.${layout} a`).href = url;
     }
   });
+
+  // ---------- one game on two TVs ----------
+  let splitList = '';
+  function renderSplit() {
+    const picked = state.settings.scores.splitGame;
+    const options = state.allGames.map((g) => [g.id, `${g.league}: ${g.away.name} at ${g.home.name}${g.state === 'in' ? ' (live)' : g.state === 'post' ? ' (final)' : ''}`]);
+    if (picked !== 'auto' && !options.some(([id]) => id === picked)) options.push([picked, 'The game you picked is over, so it is choosing']);
+    const html = [['auto', 'Automatic (a live game)'], ...options].map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('');
+    if (html !== splitList && $('splitGame') !== document.activeElement) $('splitGame').innerHTML = splitList = html;
+    if ($('splitGame') !== document.activeElement) $('splitGame').value = picked;
+    const g = state.splitGame;
+    $('splitNow').textContent = g ? `On the two screens now: ${g.away.name} at ${g.home.name}.` : 'No game to show right now.';
+  }
 
   // ---------- leagues & channels ----------
   function renderLeagues() {
@@ -248,6 +268,7 @@
       const msg = JSON.parse(ev.data);
       if (msg.type !== 'state') return;
       state = msg;
+      renderSplit();
       syncInputs(state.settings);
       renderOutputs();
       renderLeagues();
