@@ -11,3 +11,4 @@ await startServer({ port, settingsFile: path.join(here, '..', 'data', 'settings.
 console.log(`Live Odds server on http://localhost:${port}`);
 for (const a of lanAddresses()) console.log(`  LAN: http://${a}:${port}/control/`);
 console.log(`  Renderer: /render/?layout=landscape  |  /render/?layout=portrait`);
+console.log(`  Live Scores: /scores/?layout=landscape  |  /scores/?layout=portrait`);

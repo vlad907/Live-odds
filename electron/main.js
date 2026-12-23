@@ -8,7 +8,12 @@ import { startServer } from '../server/server.js';
 import { Updater } from './updater.js';
 
 const PORT = Number(process.env.PORT) || 4777;
-const SIZES = { landscape: { w: 1920, h: 1080 }, portrait: { w: 1080, h: 1920 } };
+const SIZES = {
+  landscape: { w: 1920, h: 1080, label: '16:9', url: '/render/?layout=landscape' },
+  portrait: { w: 1080, h: 1920, label: '9:16', url: '/render/?layout=portrait' },
+  scoresLandscape: { w: 1920, h: 1080, label: 'Scores 16:9', url: '/scores/?layout=landscape' },
+  scoresPortrait: { w: 1080, h: 1920, label: 'Scores 9:16', url: '/scores/?layout=portrait' },
+};
 
 class NdiOutput {
   constructor(key, cfg) {
@@ -50,7 +55,7 @@ class NdiOutput {
     this.win.webContents.setFrameRate(this.cfg.fps);
     this.win.webContents.on('paint', (_e, _dirty, image) => this.onPaint(image));
     this.win.webContents.on('render-process-gone', () => setTimeout(() => this.win?.reload(), 1000));
-    await this.win.loadURL(`http://127.0.0.1:${PORT}/render/?layout=${this.key}&ndi=1`);
+    await this.win.loadURL(`http://127.0.0.1:${PORT}${this.size.url}&ndi=1`);
 
     // Chromium only paints when something changes; resend the last frame so
     // receivers keep a steady stream even if the graphics are momentarily still.
@@ -216,7 +221,7 @@ function buildTray(server) {
     const s = server.settings.get();
     const lines = Object.keys(SIZES).map((k) => {
       const st = outputs[k]?.status();
-      const label = k === 'landscape' ? '16:9' : '9:16';
+      const { label } = SIZES[k];
       if (!s.outputs[k].enabled) return { label: `${label}: off`, enabled: false };
       return { label: `${label}: "${s.outputs[k].ndiName}" · ${st?.connections ?? 0} receiver(s)`, enabled: false };
     });

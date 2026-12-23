@@ -8,7 +8,7 @@ import grandi, { ColorFormat, Bandwidth } from 'grandi';
 const outDir = process.argv[2] || '.';
 const finder = await grandi.find({ showLocalSources: true, extraIPs: process.env.NDI_IPS || '127.0.0.1' });
 for (let i = 0; i < 8; i++) await finder.wait(1000); // sources trickle in
-const sources = finder.sources().filter((s) => /live odds/i.test(s.name));
+const sources = finder.sources().filter((s) => /live (odds|scores)/i.test(s.name));
 finder.destroy();
 console.log('Sources:', sources.map((s) => s.name));
 

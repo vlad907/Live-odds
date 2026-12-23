@@ -38,6 +38,7 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     settings: settings.get(),
     games: odds.shownGames(),
     allGames: odds.allGames(),
+    scoreGames: odds.scoreGames(),
     channelCounts: odds.channelCounts(),
     commonChannels: COMMON_CHANNELS,
     leagues: Object.fromEntries(Object.entries(LEAGUES).map(([k, v]) => [k, v.label])),

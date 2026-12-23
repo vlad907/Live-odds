@@ -5,6 +5,8 @@ const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
 const FLASH_MS = 8000;
 const CLOSING_RETRY_MS = 30 * 60 * 1000; // re-ask for a finished game's lines if ESPN had none
 const CLOSING_CONCURRENCY = 6;
+const SCORES_WINDOW_MS = 18 * 60 * 60 * 1000; // Live Scores shows games starting this close to now
+const STALE_KEEP_MS = 15 * 60 * 1000; // how long Live Scores keeps a game its league's feed stopped returning
 
 function ymd(d) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
@@ -102,6 +104,7 @@ function normalize(event, leagueKey) {
     channels: [...channels].filter(Boolean),
     odds: parseOdds(comp.odds?.[0]),
     flash: {},
+    seenAt: Date.now(),
   };
 }
 
@@ -138,10 +141,13 @@ function demoGames() {
         ml: { home: -150 - i * 20, away: 130 + i * 15, homeOpen: -140, awayOpen: 120 },
       },
       flash: {},
+      seenAt: now,
     });
   }
   return games;
 }
+
+const scoresOn = (s) => s.outputs.scoresLandscape.enabled || s.outputs.scoresPortrait.enabled;
 
 // ---- service --------------------------------------------------------------
 export class OddsService extends EventEmitter {
@@ -159,7 +165,7 @@ export class OddsService extends EventEmitter {
     this.timer = null;
     this.demoTimer = null;
     // Only re-fetch when a setting that affects the data changes (not on display tweaks).
-    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.daysBack, s.includeFinal, s.pollSeconds, s.demoMode]);
+    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.daysBack, s.includeFinal, s.pollSeconds, s.demoMode, scoresOn(s)]);
     let lastKey = dataKey(settings.get());
     settings.on('change', (s) => {
       const key = dataKey(s);
@@ -193,24 +199,36 @@ export class OddsService extends EventEmitter {
       days.push(ymd(d));
     }
     const jobs = s.leagues.filter((k) => LEAGUES[k]).flatMap((key) => days.map((day) => [key, day]));
+    // Late games are listed under yesterday once midnight passes. Live Scores needs them;
+    // they are marked scoresOnly so the odds screens stay as they were.
+    if (scoresOn(s) && back === 0 && new Date().getHours() < 6) {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      for (const key of s.leagues) if (LEAGUES[key]) jobs.push([key, ymd(y), true]);
+    }
 
     const results = await Promise.allSettled(
-      jobs.map(async ([key, day]) => {
+      jobs.map(async ([key, day, scoresOnly]) => {
         const L = LEAGUES[key];
         const url = `${ESPN}/${L.path}/scoreboard?dates=${day}${L.query ? `&${L.query}` : ''}`;
         const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (!res.ok) throw new Error(`${L.label}: HTTP ${res.status}`);
         const data = await res.json();
-        return (data.events || []).map((e) => normalize(e, key));
+        return (data.events || []).map((e) => ({ ...normalize(e, key), scoresOnly: !!scoresOnly }));
       }),
     );
 
     const fresh = new Map();
     const errors = [];
-    for (const r of results) {
-      if (r.status === 'fulfilled') for (const g of r.value) fresh.set(g.id, g);
-      else errors.push(r.reason?.message || String(r.reason));
-    }
+    const failed = new Set();
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+        for (const g of r.value) if (!g.scoresOnly || !fresh.has(g.id)) fresh.set(g.id, g);
+      } else {
+        errors.push(r.reason?.message || String(r.reason));
+        failed.add(jobs[i][0]);
+      }
+    });
     if (s.demoMode && fresh.size === 0) for (const g of demoGames()) fresh.set(g.id, g);
 
     // Keep a game's odds when a live poll briefly drops them (ESPN often does mid-game),
@@ -218,6 +236,7 @@ export class OddsService extends EventEmitter {
     for (const [id, g] of fresh) {
       const prev = this.games.get(id);
       if (prev && id.startsWith('demo-')) {
+        prev.seenAt = Date.now();
         fresh.set(id, prev);
         continue;
       }
@@ -225,6 +244,15 @@ export class OddsService extends EventEmitter {
       if (!g.odds && g.state === 'post') g.odds = this.closing.get(id)?.odds || null;
       if (prev) g.flash = prev.flash;
       this.trackMoves(g);
+    }
+
+    // When a league's feed fails, Live Scores keeps its last scores for a while, marked as delayed.
+    if (scoresOn(s)) {
+      for (const [id, g] of this.games) {
+        if (!fresh.has(id) && failed.has(g.leagueKey) && Date.now() - g.seenAt < STALE_KEEP_MS) {
+          fresh.set(id, { ...g, scoresOnly: true });
+        }
+      }
     }
 
     this.games = fresh;
@@ -348,11 +376,30 @@ export class OddsService extends EventEmitter {
     const wanted = new Set(s.channels.map((c) => c.toLowerCase()));
     const hidden = new Set(s.hiddenGames);
     return this.allGames().filter((g) => {
+      if (g.scoresOnly) return false;
       if (hidden.has(g.id)) return false;
       if (!s.includeFinal && g.state === 'post') return false;
       if (!ignoreOdds && s.onlyWithOdds && !g.odds) return false;
       if (wanted.size && !g.channels.some((c) => wanted.has(c.toLowerCase()))) return false;
       return true;
+    });
+  }
+
+  // Games for the Live Scores screens: live first, then upcoming, then finals.
+  // College games that aren't live need a ranked team. Unlike the odds screens, a game doesn't need a betting line to be shown.
+  scoreGames() {
+    const s = this.settings.get();
+    const wanted = new Set(s.channels.map((c) => c.toLowerCase()));
+    const hidden = new Set(s.hiddenGames);
+    const now = Date.now();
+    return this.allGames().filter((g) => {
+      if (hidden.has(g.id)) return false;
+      if (wanted.size && !g.channels.some((c) => wanted.has(c.toLowerCase()))) return false;
+      if (g.state === 'in') return true;
+      if (g.state === 'pre' ? !s.scores.showUpcoming : !s.scores.showFinals) return false;
+      // College days run past 100 games, which would keep live scores off screen for minutes.
+      if (g.leagueKey.startsWith('ncaa') && !g.home.rank && !g.away.rank) return false;
+      return Math.abs(new Date(g.start).getTime() - now) < SCORES_WINDOW_MS;
     });
   }
 

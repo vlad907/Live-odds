@@ -22,6 +22,19 @@
         <label class="toggle"><input type="checkbox" data-key="runAtLogin"><span>Start automatically at login (runs in the tray)</span></label>
       </section>
 
+      <section class="panel">
+        <h2>Live Scores screens</h2>
+        <p class="hint">Big scores only, for TVs across the room. Turn on a Live Scores output above to send it. Leagues, TV channels and hidden games are shared with the odds. College games that aren't live are shown only when a ranked team plays.</p>
+        <label class="field"><span>Title</span><input type="text" data-key="scores.title"></label>
+        <label class="field"><span>Games at a time</span>
+          <select data-key="scores.perScreen"><option value="auto">Automatic (fewer games, bigger scores)</option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select>
+        </label>
+        <label class="field"><span>Seconds per page <b data-out="scores.pageSeconds"></b></span><input type="range" min="5" max="60" data-key="scores.pageSeconds"></label>
+        <label class="toggle"><input type="checkbox" data-key="scores.showUpcoming"><span>Show today's upcoming games</span></label>
+        <label class="toggle"><input type="checkbox" data-key="scores.showFinals"><span>Show final scores</span></label>
+        <label class="toggle"><input type="checkbox" data-key="scores.showOdds"><span>Show the spread and total under each game</span></label>
+      </section>
+
       <section class="panel" id="updatePanel" hidden>
         <h2>Updates</h2>
         <p class="update-text" id="updateText"></p>
@@ -90,7 +103,12 @@
     </aside>
 
     <main class="main">
-      <section class="panel previews">
+      <section class="panel">
+        <div class="row gap preview-tabs">
+          <button class="btn small on" data-preview="render">Live Odds</button>
+          <button class="btn small" data-preview="scores">Live Scores</button>
+        </div>
+        <div class="previews">
         <div class="preview landscape">
           <div class="preview-head"><b>16:9</b><a target="_blank" href="/render/?layout=landscape">open ↗</a></div>
           <div class="frame"><iframe src="/render/?layout=landscape" title="16:9 preview"></iframe></div>
@@ -98,6 +116,7 @@
         <div class="preview portrait">
           <div class="preview-head"><b>9:16</b><a target="_blank" href="/render/?layout=portrait">open ↗</a></div>
           <div class="frame"><iframe src="/render/?layout=portrait" title="9:16 preview"></iframe></div>
+        </div>
         </div>
       </section>
 

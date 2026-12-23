@@ -57,6 +57,11 @@ The app broadcasts two NDI sources on the LAN:
 - `<PC NAME> (Live Odds 16x9)`: 1920×1080
 - `<PC NAME> (Live Odds 9x16)`: 1080×1920
 
+Two more can be turned on in the control panel (off by default):
+
+- `<PC NAME> (Live Scores 16x9)`: 1920×1080
+- `<PC NAME> (Live Scores 9x16)`: 1080×1920
+
 Any NDI receiver on the same network can pull them directly. You don't need OBS
 or any other software on the sending PC. Examples: NDI Studio Monitor (free, in
 NDI Tools), hardware NDI decoders, NDI-enabled displays, PTZ/switcher inputs,
@@ -110,6 +115,17 @@ npm start
 - **Alpha background**: makes the background transparent so the graphics can be
   keyed over video. NDI carries the alpha channel.
 
+## Live Scores screens
+
+Scores only, big enough to read across a bar, 1 to 8 games at a time. Live games
+come first, then upcoming games, then finals. A team that just scored lights up
+for 20 seconds. Games don't need a betting line to appear. College games that
+aren't live appear only when a ranked team plays.
+
+If the feed stops, the last scores stay up marked "delayed" after 3 minutes and
+are removed after 15. Leagues, TV channels and hidden games are shared with the
+odds; everything else is under *Live Scores screens* in the control panel.
+
 ## Choosing what's shown
 
 | Control | Effect |
@@ -157,6 +173,7 @@ server/server.js       Express + WebSocket API (state, settings)
 server/odds-service.js polling, normalization, line-movement tracking, demo mode
 server/settings.js     persisted settings (Electron userData/settings.json, or ./data)
 public/render/         the broadcast graphics (16:9 and 9:16)
+public/scores/         the Live Scores screens (16:9 and 9:16)
 public/control/        operator GUI
 ```
 

@@ -17,6 +17,18 @@ export const DEFAULT_SETTINGS = {
   outputs: {
     landscape: { enabled: true, ndiName: 'Live Odds 16x9', fps: 30 },
     portrait: { enabled: true, ndiName: 'Live Odds 9x16', fps: 30 },
+    // Off until someone turns them on, so an update never adds load by itself.
+    scoresLandscape: { enabled: false, ndiName: 'Live Scores 16x9', fps: 30 },
+    scoresPortrait: { enabled: false, ndiName: 'Live Scores 9x16', fps: 30 },
+  },
+  // The Live Scores screens. Leagues, TV channels and hidden games are shared with the odds.
+  scores: {
+    title: 'LIVE SCORES',
+    perScreen: 'auto', // auto | 1 | 2 | 4 | 6 | 8 games at a time
+    pageSeconds: 12,
+    showUpcoming: true,
+    showFinals: true,
+    showOdds: false,
   },
   display: {
     style: 'cards', // cards | board (sportsbook-style odds board)

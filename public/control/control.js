@@ -2,6 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let state = null;
+  const NDI_LABELS = { landscape: '16:9', portrait: '9:16', scoresLandscape: 'Scores 16:9', scoresPortrait: 'Scores 9:16' };
 
   // ---------- settings I/O ----------
   const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj);
@@ -58,7 +59,12 @@
       ? 'Each enabled output appears on the network as an NDI source with the name below.'
       : 'NDI senders run in the desktop app (npm start). This browser session can still control settings and preview.';
     const box = $('outputs');
-    for (const [key, label] of [['landscape', '16:9 landscape · 1920×1080'], ['portrait', '9:16 portrait · 1080×1920']]) {
+    for (const [key, label] of [
+      ['landscape', 'Live Odds 16:9 · 1920×1080'],
+      ['portrait', 'Live Odds 9:16 · 1080×1920'],
+      ['scoresLandscape', 'Live Scores 16:9 · 1920×1080'],
+      ['scoresPortrait', 'Live Scores 9:16 · 1080×1920'],
+    ]) {
       const o = s.outputs[key];
       const info = st[key] || {};
       let el = box.querySelector(`[data-out-key="${key}"]`);
@@ -89,6 +95,18 @@
       else stat.innerHTML = '<span class="muted">Off</span>';
     }
   }
+
+  // ---------- previews ----------
+  document.querySelector('.preview-tabs').addEventListener('click', (e) => {
+    const page = e.target.dataset.preview;
+    if (!page) return;
+    for (const b of document.querySelectorAll('[data-preview]')) b.classList.toggle('on', b === e.target);
+    for (const layout of ['landscape', 'portrait']) {
+      const url = `/${page}/?layout=${layout}`;
+      document.querySelector(`.preview.${layout} iframe`).src = url;
+      document.querySelector(`.preview.${layout} a`).href = url;
+    }
+  });
 
   // ---------- leagues & channels ----------
   function renderLeagues() {
@@ -147,7 +165,8 @@
         const off = hidden.has(g.id);
         let why = '';
         if (!off && !shown.has(g.id)) {
-          if (!g.odds && state.settings.onlyWithOdds) why = 'no odds';
+          if (g.scoresOnly) why = 'scores only';
+          else if (!g.odds && state.settings.onlyWithOdds) why = 'no odds';
           else if (g.state === 'post' && !state.settings.includeFinal) why = 'final';
           else why = 'channel filter';
         }
@@ -189,7 +208,7 @@
     if (state.settings.demoMode) chips.push('<span class="chip warn">DEMO MODE</span>');
     if (state.update?.state === 'ready') chips.push(`<span class="chip warn">Update ${esc(state.update.version)} ready</span>`);
     for (const [k, o] of Object.entries(state.outputs || {})) {
-      if (o.running) chips.push(`<span class="chip ok">NDI ${k === 'landscape' ? '16:9' : '9:16'} · ${o.connections} rx</span>`);
+      if (o.running) chips.push(`<span class="chip ok">NDI ${NDI_LABELS[k] || esc(k)} · ${o.connections} rx</span>`);
     }
     for (const url of state.lan || []) chips.push(`<span class="chip">${esc(url)}/control/</span>`);
     $('statusChips').innerHTML = chips.join('');
