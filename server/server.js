@@ -11,6 +11,7 @@ import { LEAGUES, COMMON_CHANNELS } from './leagues.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, '..', 'public');
+const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8'));
 
 export function lanAddresses() {
   return Object.values(os.networkInterfaces())
@@ -61,6 +62,7 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
 
   const snapshot = () => ({
     type: 'state',
+    version: VERSION,
     settings: settings.get(),
     games: odds.shownGames(),
     allGames: odds.allGames(),

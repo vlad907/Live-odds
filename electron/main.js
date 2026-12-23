@@ -213,18 +213,18 @@ function applyLoginItem(enabled) {
 function updateMenuItem() {
   const u = updater.info;
   switch (u.state) {
-    case 'unsupported': return { label: `Version ${u.current} (dev build)`, enabled: false };
+    case 'unsupported': return { label: 'Updates work in the installed app only', enabled: false };
     case 'checking': return { label: 'Checking for updates…', enabled: false };
     case 'downloading': return { label: `Downloading update ${u.version} (${u.percent ?? 0}%)…`, enabled: false };
     case 'ready': return { label: `Restart and update to ${u.version}`, click: () => updater.install() };
-    default: return { label: `Check for updates (v${u.current})`, click: () => updater.check() };
+    default: return { label: 'Check for updates', click: () => updater.check() };
   }
 }
 
 function buildTray(server) {
   const img = nativeImage.createFromPath(ICON).resize({ width: process.platform === 'darwin' ? 18 : 16 });
   tray = new Tray(img);
-  tray.setToolTip('Live Odds — NDI broadcasting');
+  tray.setToolTip(`Live Odds ${app.getVersion()} — NDI broadcasting`);
   const refresh = () => {
     const s = server.settings.get();
     const lines = Object.keys(SIZES).map((k) => {
@@ -240,6 +240,7 @@ function buildTray(server) {
         { type: 'separator' },
         ...lines,
         { type: 'separator' },
+        { label: `Live Odds ${app.getVersion()}`, enabled: false },
         updateMenuItem(),
         {
           label: 'Start at login',

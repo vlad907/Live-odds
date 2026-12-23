@@ -123,6 +123,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .games .why { color: var(--warn); font-size: 11px; margin-left: 6px; }
 .games td.chs { white-space: normal; max-width: 220px; color: var(--muted); }
 .main .panel:last-child { overflow-x: auto; }
+.version { color: var(--muted); font-size: 12px; font-weight: 400; }
 [hidden] { display: none !important; }
 .preview-tabs { margin-bottom: 12px; }
 .btn.on { border-color: var(--accent); color: var(--accent); }

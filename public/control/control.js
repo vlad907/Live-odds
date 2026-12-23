@@ -268,6 +268,7 @@
       const msg = JSON.parse(ev.data);
       if (msg.type !== 'state') return;
       state = msg;
+      $('version').textContent = `Version ${state.version}`;
       renderSplit();
       syncInputs(state.settings);
       renderOutputs();
