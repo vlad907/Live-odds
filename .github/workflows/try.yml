@@ -1,0 +1,21 @@
+name: Try the desktop start
+on: { push: { branches: [try-desktop-start] } }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          whoami
+          Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue | Format-Table UserName, SessionId
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest 'https://github.com/vlad907/Live-odds/releases/download/v1.0.3/LiveOdds-Setup-1.0.3.exe' -OutFile old.exe -UseBasicParsing
+          Start-Process .\old.exe -ArgumentList '/S' -Wait
+          Start-Process "$env:ProgramFiles\Live Odds\Live Odds.exe"
+          Start-Sleep 12
+          (Invoke-RestMethod http://127.0.0.1:4777/api/state).update | Format-List
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }
+          Invoke-Expression (Get-Content -Raw fix.ps1)
+          Get-ScheduledTask 'Start Live Odds on the desktop' | Format-List TaskName, State
