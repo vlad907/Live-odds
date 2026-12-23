@@ -119,7 +119,8 @@ npm start
 
 Scores only, big enough to read across a bar, 1 to 8 games at a time. Live games
 come first, then upcoming games, then finals. A team that just scored lights up
-for 20 seconds. Games don't need a betting line to appear. College games that
+for 20 seconds. A goal, touchdown, field goal or run takes over that game's card for four
+seconds, turning to its page if needed; basketball points pop in place. Games don't need a betting line to appear. College games that
 aren't live appear only when a ranked team plays.
 
 If the feed stops, the last scores stay up marked "delayed" after 3 minutes and

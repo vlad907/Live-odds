@@ -355,7 +355,7 @@ export class OddsService extends EventEmitter {
       }
       if (g.state === 'in' && Math.random() < 0.3) {
         const side = Math.random() < 0.5 ? g.home : g.away;
-        side.score = String(Number(side.score || 0) + (g.leagueKey === 'nhl' ? 1 : g.leagueKey === 'nba' ? 2 : 3));
+        side.score = String(Number(side.score || 0) + (g.leagueKey === 'nhl' ? 1 : g.leagueKey === 'nba' ? 2 : Math.random() < 0.6 ? 7 : 3));
       }
     }
     for (const g of this.games.values()) this.trackMoves(g);

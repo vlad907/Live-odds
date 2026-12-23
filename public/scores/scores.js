@@ -1,6 +1,7 @@
 // Live Scores: a few games at a time, big enough to read across a bar.
 // Nothing here animates continuously, so the desktop app only repaints when a
-// score, a clock or the page changes. That keeps extra outputs cheap.
+// score, a clock or the page changes, and for a few seconds when a team scores.
+// That keeps extra outputs cheap.
 (() => {
   const LAYOUT = new URLSearchParams(location.search).get('layout') === 'portrait' ? 'portrait' : 'landscape';
   const SIZE = LAYOUT === 'portrait' ? { w: 1080, h: 1920 } : { w: 1920, h: 1080 };
@@ -10,6 +11,7 @@
     portrait: { 1: [1, 1], 2: [1, 2], 4: [1, 4], 6: [1, 6], 8: [1, 8] },
   };
   const SCORED_MS = 20000; // how long a new score stays highlighted
+  const CELEBRATE_MS = 4200;
   const DELAYED_MS = 3 * 60 * 1000;
 
   const $ = (id) => document.getElementById(id);
@@ -23,6 +25,9 @@
   let shownHTML = '';
   const lastScore = new Map(); // `${game id}:${side}` -> score
   const scoredAt = new Map(); // same key -> time it last went up
+
+  let bigScores = []; // goals, touchdowns and runs waiting for their moment
+  let celebrating = false;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -52,10 +57,8 @@
     return parts.length ? `<span class="odds">${esc(parts.join(' · '))}</span>` : '';
   }
 
-  function teamName(g, t) {
-    const name = (g.leagueKey.startsWith('ncaa') ? t.location : t.nick) || t.name || t.abbr;
-    return `${t.rank ? `<i>${t.rank}</i>` : ''}${esc(name)}`;
-  }
+  const plainName = (g, t) => (g.leagueKey.startsWith('ncaa') ? t.location : t.nick) || t.name || t.abbr;
+  const teamName = (g, t) => `${t.rank ? `<i>${t.rank}</i>` : ''}${esc(plainName(g, t))}`;
 
   function cardHTML(g) {
     const showScore = g.state !== 'pre' && !calledOff(g);
@@ -71,7 +74,7 @@
         ${badge}<span class="name">${teamName(g, t)}</span><span class="score">${showScore ? esc(t.score) : esc(t.record)}</span></div>`;
     };
     const delayed = g.state === 'in' && Date.now() - g.seenAt > DELAYED_MS;
-    return `<article class="${g.state}${showScore ? '' : ' no-score'}${delayed ? ' delayed' : ''}">
+    return `<article data-id="${esc(g.id)}" class="${g.state}${showScore ? '' : ' no-score'}${delayed ? ' delayed' : ''}">
       <div class="info"><span class="lg">${esc(g.league)}</span>${oddsLine(g)}<span class="ch">${esc(g.channels[0] || '')}</span>
         <span class="status">${esc(statusLabel(g))}${delayed ? ' · delayed' : ''}</span></div>
       ${row('away')}${row('home')}</article>`;
@@ -101,7 +104,7 @@
     let turned = false;
     if (page >= pages) page = 0;
     if (pages === 1) pageStarted = now;
-    else if (now - pageStarted >= Math.max(5, Number(s.pageSeconds) || 12) * 1000) {
+    else if (!celebrating && now - pageStarted >= Math.max(5, Number(s.pageSeconds) || 12) * 1000) {
       page = (page + 1) % pages;
       pageStarted = now;
       turned = true;
@@ -129,18 +132,102 @@
     if (turned) grid.animate([{ opacity: 0 }, { opacity: 1 }], 350);
   }
 
+  // What to shout for `n` new points. Basketball scores every few seconds, so it gets no
+  // takeover, only the pop in popScore(). The feed gives totals, so a touchdown usually
+  // arrives as 6, or as 7 or 8 once the extra points are in.
+  function shout(g, n) {
+    const sport = g.leagueKey;
+    if (sport === 'nfl' || sport === 'ncaaf') return n >= 6 && n <= 8 ? 'TOUCHDOWN' : n === 3 ? 'FIELD GOAL' : n > 8 ? `+${n}` : '';
+    if (sport === 'nhl' || sport === 'mls' || sport === 'epl') return n === 1 ? 'GOAL' : `${n} GOALS`;
+    if (sport === 'mlb') return n === 1 ? 'RUN SCORES' : `${n} RUNS SCORE`;
+    return '';
+  }
+
+  const cardOf = (id) => [...document.querySelectorAll('article')].find((el) => el.dataset.id === id);
+
+  function popScore(id, side) {
+    const el = cardOf(id)?.querySelectorAll('.score')[side === 'away' ? 0 : 1];
+    el?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
+  }
+
+  // The team's colour sweeps over its game with the shout, then clears to the new score.
+  function celebrate() {
+    if (celebrating || !bigScores.length) return;
+    const { id, side, text } = bigScores.shift();
+    const at = games.findIndex((g) => g.id === id);
+    if (at < 0) return celebrate();
+    const wantedPage = Math.floor(at / perScreen());
+    if (wantedPage !== page) page = wantedPage;
+    pageStarted = Date.now(); // the page stays long enough to see it
+    render();
+    const card = cardOf(id);
+    if (!card) return;
+    celebrating = true;
+
+    const g = games[at];
+    const t = g[side];
+    const [r, gr, b] = [1, 3, 5].map((i) => parseInt(t.color.slice(i, i + 2), 16) || 0);
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    // A letter is about half as wide as it is tall. Room is left for the pulse, and for a logo.
+    const size = Math.min(h * 0.44, (w * 0.8) / (text.length * 0.5));
+    const nameSize = Math.min(size * 0.42, (w * 0.86) / (plainName(g, t).length * 0.5 + 2));
+    const el = document.createElement('div');
+    el.className = 'celebrate';
+    el.style.cssText = `left:${card.offsetLeft}px;top:${card.offsetTop}px;width:${w}px;height:${h}px;font-size:${size}px;`
+      + `--tc:${esc(t.color)};--ink:${r * 0.299 + gr * 0.587 + b * 0.114 > 165 ? '#000' : '#fff'}`;
+    el.innerHTML = `<div class="sweep"><div class="shout">${esc(text)}</div><div class="who" style="font-size:${nameSize}px">${
+      settings.display.showLogos && t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<span>${teamName(g, t)}</span></div></div><div class="shine"></div>`;
+    stage.appendChild(el);
+    const run = (sel, frames, opts) => el.querySelector(sel).animate(frames, { fill: 'both', ...opts });
+    run('.shout', [
+      { opacity: 0, transform: 'scale(2.2)' },
+      { opacity: 1, transform: 'scale(1)', offset: 0.1, easing: 'ease-in-out' },
+      { transform: 'scale(1)', offset: 0.2, easing: 'ease-in-out' },
+      { transform: 'scale(1.1)', offset: 0.32, easing: 'ease-in-out' },
+      { transform: 'scale(1)', offset: 0.44, easing: 'ease-in-out' },
+      { transform: 'scale(1.1)', offset: 0.56, easing: 'ease-in-out' },
+      { transform: 'scale(1)', offset: 0.68 },
+      { opacity: 1, transform: 'scale(1)' },
+    ], { delay: 250, duration: CELEBRATE_MS - 250 });
+    run('.who', [{ opacity: 0, transform: 'translateY(60%)' }, { opacity: 1, transform: 'none' }], { delay: 600, duration: 350, easing: 'ease-out' });
+    run('.shine', [{ transform: 'translateX(-170%) skewX(-18deg)' }, { transform: 'translateX(430%) skewX(-18deg)' }], { delay: 350, duration: 900, easing: 'ease-in-out' });
+    run('.sweep', [
+      { transform: 'translateX(-101%)', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      { transform: 'none', offset: 0.09 },
+      { transform: 'none', offset: 0.91, easing: 'ease-in' },
+      { transform: 'translateX(101%)' },
+    ], { duration: CELEBRATE_MS }).onfinish = () => {
+      el.remove();
+      celebrating = false;
+      popScore(id, side);
+      celebrate();
+    };
+  }
+
   function trackScores() {
     const seen = new Set();
+    const pops = [];
     for (const g of games) {
       for (const side of ['away', 'home']) {
         const key = `${g.id}:${side}`;
         const score = Number(g[side].score);
         seen.add(key);
-        if (g.state === 'in' && lastScore.has(key) && score > lastScore.get(key)) scoredAt.set(key, Date.now());
+        const more = g.state === 'in' && lastScore.has(key) ? score - lastScore.get(key) : 0;
+        if (more > 0) {
+          scoredAt.set(key, Date.now());
+          if (settings.scores.animate) {
+            const text = shout(g, more);
+            if (text) bigScores.push({ id: g.id, side, text });
+            else pops.push([g.id, side]);
+          }
+        }
         lastScore.set(key, score);
       }
     }
     for (const key of lastScore.keys()) if (!seen.has(key)) { lastScore.delete(key); scoredAt.delete(key); }
+    bigScores = bigScores.slice(-4); // a burst after an outage shouldn't run for a minute
+    return pops;
   }
 
   function fit() {
@@ -155,8 +242,10 @@
       if (msg.type !== 'state') return;
       settings = msg.settings;
       games = msg.scoreGames;
-      trackScores();
+      const pops = trackScores();
       render();
+      for (const [id, side] of pops) popScore(id, side);
+      celebrate();
     };
     ws.onclose = () => setTimeout(connect, 2000);
   }

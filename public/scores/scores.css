@@ -80,3 +80,13 @@ article { display: flex; flex-direction: column; min-width: 0; overflow: hidden;
 .tall .name { font-size: calc(26 * var(--u)); }
 .tall .score { width: 100%; text-align: center; font-size: calc(54 * var(--u)); line-height: 0.95; }
 .tall .no-score .score { font-size: calc(22 * var(--u)); }
+
+/* a team scored: covers its card for a few seconds */
+.celebrate { position: absolute; overflow: hidden; border-radius: 12px; color: var(--ink); line-height: 1; white-space: nowrap; }
+.sweep { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.12em; background: var(--tc); }
+.shout { font-weight: 800; letter-spacing: 0.01em; }
+.who { display: flex; align-items: center; gap: 0.3em; }
+.who img { width: 1.5em; height: 1.5em; object-fit: contain; }
+.who i { display: none; }
+.shine { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); }
+.score { transform-origin: 100% 50%; }

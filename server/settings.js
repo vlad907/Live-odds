@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
     showUpcoming: true,
     showFinals: true,
     showOdds: false,
+    animate: true, // a takeover for goals, touchdowns and runs; a pop for basketball
   },
   display: {
     style: 'cards', // cards | board (sportsbook-style odds board)
