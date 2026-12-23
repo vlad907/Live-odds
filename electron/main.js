@@ -216,6 +216,7 @@ function updateMenuItem() {
     case 'unsupported': return { label: 'Updates work in the installed app only', enabled: false };
     case 'checking': return { label: 'Checking for updates…', enabled: false };
     case 'downloading': return { label: `Downloading update ${u.version} (${u.percent ?? 0}%)…`, enabled: false };
+    case 'installing': return { label: 'Press Yes on the Windows prompt to update', enabled: false };
     case 'ready': return { label: `Restart and update to ${u.version}`, click: () => updater.install() };
     default: return { label: 'Check for updates', click: () => updater.check() };
   }

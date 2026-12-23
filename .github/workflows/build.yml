@@ -37,7 +37,9 @@ jobs:
           # on a tag, the newest release is this one and has no installer yet
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(any(.assets[]; .name | endswith(".exe")))][0].tag_name')
           gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern 'LiveOdds-Setup-*.exe' --dir last-release
-          node scripts/windows-check.mjs last-release/LiveOdds-Setup-*.exe dist/LiveOdds-Setup-*.exe
+          # the same build with a later version, to update to
+          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=later
+          node scripts/windows-check.mjs last-release/LiveOdds-Setup-*.exe dist/LiveOdds-Setup-*.exe later
       - if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:

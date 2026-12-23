@@ -1,12 +1,14 @@
 // Runs on the Windows build machine, after the installer is built: installs the last release,
 // updates it to the new build the way a venue's PC does, and checks that what was on air
-// still is and that the new screens send NDI. Results show as notices on the workflow run.
-// Usage: node scripts/windows-check.mjs <old installer> <new installer>
+// still is and that the new screens send NDI. Then updates it once more with the app's own
+// button: refused at the Windows prompt first, when it must stay on air, then allowed. Results show as notices on the workflow run.
+// Usage: node scripts/windows-check.mjs <old installer> <new installer> <folder with a later build and its latest.yml>
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 
-const [oldSetup, newSetup] = process.argv.slice(2);
+const [oldSetup, newSetup, laterDir] = process.argv.slice(2);
 const EXE = path.join(process.env.ProgramFiles, 'Live Odds', 'Live Odds.exe');
 const DATA = path.join(process.env.APPDATA, 'Live Odds');
 const API = 'http://127.0.0.1:4777/api';
@@ -66,9 +68,33 @@ try {
   await set({ outputs: { landscape: { enabled: true }, portrait: { enabled: true }, scoresLandscape: { enabled: true } } });
   await until('five screens at once', (s) => running(s).length === 5);
   note(`five screens at once: fps ${await fps(20)}`);
+
+  // offer the later build from here instead of GitHub
+  quit();
+  await wait(3000);
+  http.createServer((req, res) => fs.createReadStream(path.join(laterDir, path.basename(req.url.split('?')[0]))).on('error', () => res.writeHead(404).end()).pipe(res)).listen(8123);
+  const resources = path.join(path.dirname(EXE), 'resources');
+  fs.writeFileSync(path.join(resources, 'app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:8123\nupdaterCacheDirName: live-odds-updater\n');
+  const elevate = path.join(resources, 'elevate.exe');
+  fs.copyFileSync(elevate, `${elevate}.real`);
+  fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'where.exe'), elevate); // ends with an error, like a refused prompt
+  launch();
+  await until('the later build is downloaded', (s) => s.update.state === 'ready' && running(s).length === 5, 90000);
+  await fetch(`${API}/update/install`, { method: 'POST' });
+  await wait(5000);
+  const refused = await state();
+  if (!refused.update.refused || running(refused).length !== 5) throw new Error(`A refused prompt took it off air: ${JSON.stringify(refused.update)}`);
+  note('refused at the Windows prompt: still on air');
+
+  fs.copyFileSync(`${elevate}.real`, elevate);
+  const started = Date.now();
+  await fetch(`${API}/update/install`, { method: 'POST' });
+  const later = await until('back after updating itself', (s) => s.version === '99.0.0' && running(s).length === 5, 120000);
+  note(`updated itself to ${later.version} and back on air in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (err) {
   console.log(`::error title=Windows check::${String(err.message).replaceAll('\n', '%0A')}`);
   process.exitCode = 1;
 } finally {
   quit();
+  process.exit();
 }

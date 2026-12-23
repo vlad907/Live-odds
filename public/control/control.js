@@ -248,11 +248,12 @@
       checking: `Version ${u.current}. Checking for updates…`,
       latest: `Version ${u.current}. You're up to date.`,
       downloading: `Downloading version ${u.version}… ${u.percent ?? 0}%`,
-      ready: `Version ${u.version} is ready. Restarting takes a few seconds and briefly drops the NDI streams.`,
+      ready: `Version ${u.version} is ready.${u.refused ? ' Nobody pressed Yes on the Windows prompt, so nothing was installed.' : ''} Windows will ask for an OK on the screen of the PC that runs Live Odds. The NDI streams then drop for under a minute.`,
+      installing: `Press Yes on the Windows prompt, on the screen of the PC that runs Live Odds. The NDI streams stay on until then.`,
       error: `Version ${u.current}. Update check failed: ${u.error || 'unknown error'}`,
     }[u.state] || `Version ${u.current}.`;
     $('updateText').textContent = text;
-    btn.hidden = ['unsupported', 'checking', 'downloading'].includes(u.state);
+    btn.hidden = ['unsupported', 'checking', 'downloading', 'installing'].includes(u.state);
     btn.textContent = u.state === 'ready' ? `Restart & update to ${u.version}` : 'Check for updates';
     btn.classList.toggle('primary', u.state === 'ready');
     btn.dataset.action = u.state === 'ready' ? 'install' : 'check';
