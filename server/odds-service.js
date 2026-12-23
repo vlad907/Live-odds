@@ -151,9 +151,10 @@ const scoresOn = (s) => s.outputs.scoresLandscape.enabled || s.outputs.scoresPor
 
 // ---- service --------------------------------------------------------------
 export class OddsService extends EventEmitter {
-  constructor(settings) {
+  constructor(settings, { idleWhenOff = false } = {}) {
     super();
     this.settings = settings;
+    this.idleWhenOff = idleWhenOff;
     this.games = new Map();
     this.lastValues = new Map(); // `${id}:${field}` -> number, for movement flashes
     // ESPN drops odds from the scoreboard once a game ends; the game summary still has
@@ -165,7 +166,7 @@ export class OddsService extends EventEmitter {
     this.timer = null;
     this.demoTimer = null;
     // Only re-fetch when a setting that affects the data changes (not on display tweaks).
-    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.daysBack, s.includeFinal, s.pollSeconds, s.demoMode, scoresOn(s)]);
+    const dataKey = (s) => JSON.stringify([s.leagues, s.daysAhead, s.daysBack, s.includeFinal, s.pollSeconds, s.demoMode, scoresOn(s), this.idle()]);
     let lastKey = dataKey(settings.get());
     settings.on('change', (s) => {
       const key = dataKey(s);
@@ -176,6 +177,11 @@ export class OddsService extends EventEmitter {
     });
   }
 
+  // Nothing is sent anywhere, so there is no reason to keep asking the feed.
+  idle() {
+    return this.idleWhenOff && !Object.values(this.settings.get().outputs).some((o) => o.enabled);
+  }
+
   start() {
     this.restart();
   }
@@ -183,6 +189,7 @@ export class OddsService extends EventEmitter {
   restart() {
     clearTimeout(this.timer);
     clearInterval(this.demoTimer);
+    if (this.idle()) return;
     this.poll();
     if (this.settings.get().demoMode) this.demoTimer = setInterval(() => this.jitter(), 4000);
   }

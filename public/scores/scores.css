@@ -67,7 +67,7 @@ article { display: flex; flex-direction: column; min-width: 0; overflow: hidden;
   line-height: 1;
 }
 .team img, .badge { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); object-fit: contain; }
-.badge { display: grid; place-items: center; border-radius: 50%; background: var(--tc); font-size: calc(12 * var(--u)); text-shadow: 0 1px 3px #000; }
+.badge { display: grid; place-items: center; border-radius: 50%; background: var(--tc); font-size: calc(10 * var(--u)); text-shadow: 0 1px 3px #000; }
 .name { flex: 1; min-width: 0; font-size: calc(22 * var(--u)); line-height: 1.25; white-space: nowrap; overflow: hidden; }
 .name > i { font-style: normal; font-size: 0.6em; color: #aab4c8; margin-right: 0.3em; }
 .score { flex: none; min-width: 1.1em; text-align: right; font-size: calc(38 * var(--u)); font-weight: 800; font-variant-numeric: tabular-nums; }

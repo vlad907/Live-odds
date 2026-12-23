@@ -62,12 +62,13 @@ function merge(base, patch) {
 }
 
 export class SettingsStore extends EventEmitter {
-  constructor(file) {
+  // `firstRun`: what a new installation starts with, where that differs from the defaults.
+  constructor(file, firstRun = {}) {
     super();
     this.file = file;
-    this.value = DEFAULT_SETTINGS;
+    this.value = merge(DEFAULT_SETTINGS, firstRun);
     try {
-      this.value = merge(DEFAULT_SETTINGS, JSON.parse(fs.readFileSync(file, 'utf8')));
+      this.value = merge(this.value, JSON.parse(fs.readFileSync(file, 'utf8')));
     } catch {
       // first run or unreadable file: keep defaults
     }

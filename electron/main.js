@@ -8,6 +8,10 @@ import { startServer } from '../server/server.js';
 import { Updater } from './updater.js';
 
 const PORT = Number(process.env.PORT) || 4777;
+// --service: runs under Bluvu on a PC with no desktop. No window, tray or self-update; every
+// output starts off, and LIVE_ODDS_DATA says where settings are kept.
+const SERVICE = process.argv.includes('--service');
+if (process.env.LIVE_ODDS_DATA) app.setPath('userData', process.env.LIVE_ODDS_DATA);
 const SIZES = {
   landscape: { w: 1920, h: 1080, label: '16:9', url: '/render/?layout=landscape' },
   portrait: { w: 1080, h: 1920, label: '9:16', url: '/render/?layout=portrait' },
@@ -180,7 +184,7 @@ const startHidden = process.argv.includes('--hidden') || app.getLoginItemSetting
 let control = null;
 let tray = null;
 let quitting = false;
-const updater = new Updater();
+const updater = SERVICE ? null : new Updater();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -254,9 +258,14 @@ function buildTray(server) {
   tray.on('double-click', showControl);
 }
 
+function problem(title, message) {
+  if (SERVICE) console.error(`${title}: ${message}`);
+  else dialog.showErrorBox(title, message);
+}
+
 async function boot() {
   if (!grandi.isSupportedCPU()) {
-    dialog.showErrorBox('NDI unavailable', 'This CPU is not supported by the NDI SDK. Graphics will still be served over HTTP.');
+    problem('NDI unavailable', 'This CPU is not supported by the NDI SDK. Graphics will still be served over HTTP.');
   }
 
   let server;
@@ -266,10 +275,13 @@ async function boot() {
       settingsFile: path.join(app.getPath('userData'), 'settings.json'),
       outputStatus: () => Object.fromEntries(Object.keys(SIZES).map((k) => [k, outputs[k] ? outputs[k].status() : { running: false }])),
       updater,
+      idleWhenOff: SERVICE,
+      firstRun: SERVICE ? { outputs: { landscape: { enabled: false }, portrait: { enabled: false } } } : undefined,
     });
   } catch (err) {
-    dialog.showErrorBox('Could not start server', `Port ${PORT} is unavailable (${err.message}). Is another copy running?`);
-    app.quit();
+    problem('Could not start server', `Port ${PORT} is unavailable (${err.message}). Is another copy running?`);
+    if (SERVICE) app.exit(1); // systemd starts it again
+    else app.quit();
     return;
   }
 
@@ -277,13 +289,15 @@ async function boot() {
   let chain = Promise.resolve();
   const queue = (s) => (chain = chain.then(() => reconcile(s)).catch((e) => console.error(e)));
   server.settings.on('change', queue);
-  server.settings.on('change', (s) => applyLoginItem(s.runAtLogin));
   queue(server.settings.get());
-  applyLoginItem(server.settings.get().runAtLogin);
 
   // Push receiver counts / fps to the GUI.
   setInterval(() => server.broadcast(), 2000);
 
+  if (SERVICE) return;
+
+  server.settings.on('change', (s) => applyLoginItem(s.runAtLogin));
+  applyLoginItem(server.settings.get().runAtLogin);
   buildTray(server);
   updater.on('change', () => server.broadcast());
   updater.on('installing', () => { quitting = true; });

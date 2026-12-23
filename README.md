@@ -154,6 +154,15 @@ This serves the same graphics at `http://localhost:4777/render/?layout=landscape
 or `?layout=portrait`, for use as a browser source. The page scales to fit any
 window.
 
+## Without a desktop (Bluvu on Linux)
+
+```bash
+LIVE_ODDS_DATA=/var/lib/live-odds electron --no-sandbox --ozone-platform=headless --disable-gpu . --service
+```
+
+No window, tray or self-update. Every output starts off, and the feed isn't asked for anything until
+one is turned on at `http://<pc>:4777/control/`.
+
 ## Checking the NDI output
 
 ```bash

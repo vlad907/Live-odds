@@ -203,7 +203,8 @@
   function renderStatus() {
     const chips = [];
     const ago = state.lastUpdate ? Math.round((Date.now() - new Date(state.lastUpdate)) / 1000) : null;
-    chips.push(`<span class="chip ${state.error ? 'warn' : 'ok'}">Data ${ago == null ? 'loading…' : `updated ${ago}s ago`}</span>`);
+    if (state.idle) chips.push('<span class="chip warn">Every output is off. Turn one on to load games.</span>');
+    else chips.push(`<span class="chip ${state.error ? 'warn' : 'ok'}">Data ${ago == null ? 'loading…' : `updated ${ago}s ago`}</span>`);
     if (state.error) chips.push(`<span class="chip bad" title="${esc(state.error)}">Feed errors</span>`);
     if (state.settings.demoMode) chips.push('<span class="chip warn">DEMO MODE</span>');
     if (state.update?.state === 'ready') chips.push(`<span class="chip warn">Update ${esc(state.update.version)} ready</span>`);

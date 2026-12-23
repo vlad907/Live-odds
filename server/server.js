@@ -22,11 +22,12 @@ export function lanAddresses() {
  * Starts the HTTP + WebSocket server that feeds both the control GUI and the
  * ticker renderer. `outputStatus` is a callback the Electron host uses to report
  * NDI sender state; standalone mode leaves it empty. `updater` (optional) exposes
- * the in-app updater: { info, check(), install() }.
+ * the in-app updater: { info, check(), install() }. `firstRun` changes a new
+ * installation's defaults; `idleWhenOff` asks the feed for nothing while every output is off.
  */
-export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}), updater = null }) {
-  const settings = new SettingsStore(settingsFile);
-  const odds = new OddsService(settings);
+export async function startServer({ port = 4777, settingsFile, outputStatus = () => ({}), updater = null, firstRun, idleWhenOff = false }) {
+  const settings = new SettingsStore(settingsFile, firstRun);
+  const odds = new OddsService(settings, { idleWhenOff });
 
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -44,12 +45,14 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     leagues: Object.fromEntries(Object.entries(LEAGUES).map(([k, v]) => [k, v.label])),
     lastUpdate: odds.lastUpdate,
     error: odds.error,
+    idle: odds.idle(),
     outputs: outputStatus(),
     update: updater ? updater.info : null,
     lan: lanAddresses().map((a) => `http://${a}:${port}`),
   });
 
-  app.get('/api/state', (_req, res) => res.json(snapshot()));
+  // Read-only, and nothing private in it: Bluvu's editor shows it from its own address.
+  app.get('/api/state', (_req, res) => res.set('Access-Control-Allow-Origin', '*').json(snapshot()));
   app.post('/api/settings', (req, res) => res.json(settings.update(req.body || {})));
   app.post('/api/refresh', (_req, res) => {
     odds.poll();
