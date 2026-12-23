@@ -369,6 +369,8 @@
   }
 
   // ---------- animation loop ----------
+  // Runs every frame, so it only moves layers: a width or text set here lays the page out again.
+  const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   let last = performance.now();
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -385,9 +387,9 @@
       if (mode === 'page') {
         const dur = Math.max(3, d.pageSeconds || 10) * 1000;
         const pct = Math.min(1, (now - pageStarted) / dur);
-        fill.style.width = `${pct * 100}%`;
+        fill.style.transform = `scaleX(${pct})`;
         const pages = Math.ceil(games.length / perPage);
-        $('pagerLabel').textContent = `${page + 1} / ${pages}`;
+        setText($('pagerLabel'), `${page + 1} / ${pages}`);
         if (pct >= 1) {
           showPage(page + 1);
           renderPills();
@@ -400,11 +402,11 @@
           scrollY = (scrollY + (d.scrollSpeed || 40) * dt) % loopH;
           track.style.transform = `translate3d(0,${-scrollY}px,0)`;
         }
-        fill.style.width = loopH ? `${(scrollY / loopH) * 100}%` : '0';
-        $('pagerLabel').textContent = '';
+        fill.style.transform = `scaleX(${loopH ? scrollY / loopH : 0})`;
+        setText($('pagerLabel'), '');
       } else {
-        fill.style.width = '0';
-        $('pagerLabel').textContent = '';
+        fill.style.transform = 'scaleX(0)';
+        setText($('pagerLabel'), '');
         track.style.transform = '';
       }
     }

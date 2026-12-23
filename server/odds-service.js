@@ -147,6 +147,14 @@ function demoGames() {
   return games;
 }
 
+// what the control panel's test can show, and the sport whose ball flies when a team has no logo
+const TEST_SCORES = {
+  touchdown: { word: 'TOUCHDOWN', leagueKey: 'nfl' },
+  fieldgoal: { word: 'FIELD GOAL', leagueKey: 'nfl' },
+  goal: { word: 'GOAL', leagueKey: 'nhl' },
+  run: { word: 'RUN SCORES', leagueKey: 'mlb' },
+};
+
 const ODDS_OUTPUTS = ['landscape', 'portrait'];
 const scoresOn = (s) => Object.entries(s.outputs).some(([key, o]) => o.enabled && !ODDS_OUTPUTS.includes(key));
 
@@ -421,6 +429,14 @@ export class OddsService extends EventEmitter {
     const next = current?.state === 'in' ? current : games.find((g) => g.state === 'in') || current || games[0] || null;
     this.splitId = next?.id;
     return next;
+  }
+
+  // A score that didn't happen, to try the animation: the next team of the game on the
+  // two-TV screens (or of a made-up game, when there is none) scores. No real score changes.
+  testScore(kind) {
+    const test = TEST_SCORES[kind] || TEST_SCORES.touchdown;
+    this.testSide = this.testSide === 'home' ? 'away' : 'home';
+    return { type: 'test', game: this.splitGame() || demoGames()[0], side: this.testSide, ...test };
   }
 
   channelCounts() {

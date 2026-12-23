@@ -207,6 +207,18 @@
     };
   }
 
+  // Pressed in the control panel: plays the takeover, changes no score.
+  function testScore({ game, side, word, leagueKey }) {
+    if (celebrating) return;
+    celebrating = true;
+    const t = game[side];
+    const art = teamArt(t, leagueKey, { logos: settings.display.showLogos });
+    party.play({ team: { color: t.color, name: `${plainName(game, t)} (TEST)` }, word, dir: 1, role: 'scorer', art, onEnd: () => {
+      celebrating = false;
+      celebrate();
+    } });
+  }
+
   function trackScores() {
     const seen = new Set();
     const pops = [];
@@ -241,6 +253,7 @@
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.type === 'test') return testScore(msg);
       if (msg.type !== 'state') return;
       settings = msg.settings;
       games = msg.scoreGames;

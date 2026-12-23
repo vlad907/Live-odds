@@ -95,7 +95,7 @@
       const stat = el.querySelector('.ostat');
       if (!hasHost) stat.innerHTML = '<span class="muted">Not running (no desktop host)</span>';
       else if (info.error) stat.innerHTML = `<span style="color:var(--bad)">Error: ${esc(info.error)}</span>`;
-      else if (info.running) stat.innerHTML = `<span style="color:var(--accent)">● Broadcasting</span> <span class="muted">· ${info.connections} receiver(s) · ${info.fpsActual ?? '–'} fps</span>`;
+      else if (info.running) stat.innerHTML = `<span style="color:var(--accent)">● Broadcasting</span> <span class="muted">· ${info.connections} receiver(s) · ${info.fpsDrawn === 0 ? 'not moving' : `${info.fpsActual ?? '–'} fps`}</span>`;
       else stat.innerHTML = '<span class="muted">Off</span>';
     }
   }
@@ -259,6 +259,13 @@
     btn.dataset.action = u.state === 'ready' ? 'install' : 'check';
   }
   $('updateBtn').addEventListener('click', (e) => fetch(`/api/update/${e.target.dataset.action}`, { method: 'POST' }));
+
+  $('testBtn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true; // until it has played
+    setTimeout(() => { btn.disabled = false; }, 5000);
+    await fetch('/api/test-score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: $('testKind').value }) });
+  });
 
   $('refreshBtn').addEventListener('click', () => fetch('/api/refresh', { method: 'POST' }));
 

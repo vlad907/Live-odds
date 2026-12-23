@@ -110,6 +110,17 @@
     if (settings.display.showLogos) pictureReady(game[OTHER].logo);
   }
 
+  // Pressed in the control panel: plays the takeover on both TVs, changes no score.
+  function testScore({ game: g, side, word, leagueKey }) {
+    if (party.busy) return;
+    const team = g[side];
+    const dir = side === 'home' ? 1 : -1;
+    party.play({
+      team: { color: team.color, name: `${nameOf(g, team)} (TEST)` }, word, dir, role: side === SIDE ? 'scorer' : 'other',
+      art: teamArt(team, leagueKey, { logos: settings.display.showLogos, flip: dir < 0 }),
+    });
+  }
+
   function fit() {
     const k = Math.min(innerWidth / SIZE.w, innerHeight / SIZE.h);
     stage.style.transform = `translate(${(innerWidth - SIZE.w * k) / 2}px, ${(innerHeight - SIZE.h * k) / 2}px) scale(${k})`;
@@ -119,6 +130,7 @@
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.type === 'test') return testScore(msg);
       if (msg.type !== 'state') return;
       settings = msg.settings;
       game = msg.splitGame;

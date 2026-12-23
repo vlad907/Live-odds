@@ -1,192 +1,72 @@
-// Desktop host: runs the data server, a control window, and one offscreen
-// renderer per enabled layout. Each renderer's frames are pushed out as an NDI source.
+// Desktop host: runs the data server, a control window, and one process per enabled
+// output, which draws its page and sends it as an NDI source (output.js).
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray } from 'electron';
-import grandi, { FourCC, FrameType } from 'grandi';
+import grandi from 'grandi';
 import { startServer } from '../server/server.js';
 import { History } from './history.js';
+import { runOutput, SIZES } from './output.js';
 import { Updater } from './updater.js';
 
 const PORT = Number(process.env.PORT) || 4777;
 // --service: runs under Bluvu on a PC with no desktop. No window, tray or self-update; every
 // output starts off, and LIVE_ODDS_DATA says where settings are kept.
 const SERVICE = process.argv.includes('--service');
+// --output=<name>: this process is one of the outputs, started by the app itself.
+const outputKey = process.argv.find((a) => a.startsWith('--output='))?.slice('--output='.length);
 if (process.env.LIVE_ODDS_DATA) app.setPath('userData', process.env.LIVE_ODDS_DATA);
-const SIZES = {
-  landscape: { w: 1920, h: 1080, label: '16:9', url: '/render/?layout=landscape' },
-  portrait: { w: 1080, h: 1920, label: '9:16', url: '/render/?layout=portrait' },
-  scoresLandscape: { w: 1920, h: 1080, label: 'Scores 16:9', url: '/scores/?layout=landscape' },
-  scoresPortrait: { w: 1080, h: 1920, label: 'Scores 9:16', url: '/scores/?layout=portrait' },
-  awayLandscape: { w: 1920, h: 1080, label: 'Away team 16:9', url: '/team/?layout=landscape&side=away' },
-  homeLandscape: { w: 1920, h: 1080, label: 'Home team 16:9', url: '/team/?layout=landscape&side=home' },
-  awayPortrait: { w: 1080, h: 1920, label: 'Away team 9:16', url: '/team/?layout=portrait&side=away' },
-  homePortrait: { w: 1080, h: 1920, label: 'Home team 9:16', url: '/team/?layout=portrait&side=home' },
-};
-
-// A screen that hasn't changed for STILL_AFTER_MS is sent STILL_FPS times a second instead of
-// its full rate: every frame sent is encoded here and decoded by each receiver, changed or not.
-// Receivers call a source lost after a second or two of silence, so it never goes quieter.
-const STILL_AFTER_MS = 500;
-const STILL_FPS = 5;
-const QUIET_SECONDS = 3; // without a frame before it goes in the history
-
 const history = new History(path.join(app.getPath('userData'), 'outputs.log'));
 
-class NdiOutput {
+/** The running process of one output (see output.js), started again if it dies. */
+class Output {
   constructor(key, cfg) {
     this.key = key;
     this.cfg = { ...cfg };
-    this.size = SIZES[key];
-    this.sender = null;
-    this.win = null;
-    this.busy = false;
-    this.lastFrame = null;
-    this.unsent = false; // lastFrame was painted while another was being sent
-    this.lastPaint = 0;
-    this.lastSent = 0;
-    this.sentCount = 0;
-    this.fpsActual = 0;
-    this.error = null;
-    this.quiet = 0; // seconds without a frame sent
-    this.wasQuiet = false;
-    this.receivers = 0;
+    this.last = { running: false, name: cfg.ndiName, connections: 0, fpsActual: 0, error: null };
+    this.start();
   }
 
-  async start() {
-    const { w, h } = this.size;
-    try {
-      this.sender = await grandi.send({ name: this.cfg.ndiName, clockVideo: false, clockAudio: false });
-    } catch (err) {
-      this.error = `NDI sender failed: ${err.message}`;
-      history.add(`"${this.cfg.ndiName}" ${this.error}`);
-      return;
-    }
-
-    this.win = new BrowserWindow({
-      width: w,
-      height: h,
-      useContentSize: true,
-      show: false,
-      frame: false,
-      transparent: true, // lets the "alpha background" option reach NDI receivers
-      backgroundColor: '#00000000',
-      enableLargerThanScreen: true,
-      webPreferences: { offscreen: true, backgroundThrottling: false },
+  start() {
+    const args = [...process.argv.slice(1).filter((a) => a !== '--hidden'), `--output=${this.key}`];
+    this.child = spawn(process.execPath, args, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+    this.child.on('message', (msg) => {
+      if (msg.status) this.last = msg.status;
+      if (msg.note) history.add(msg.note);
     });
-    this.win.setContentSize(w, h);
-    this.win.webContents.setFrameRate(this.cfg.fps);
-    this.win.webContents.on('paint', (_e, _dirty, image) => this.onPaint(image));
-    this.win.webContents.on('render-process-gone', (_e, details) => {
-      history.add(`"${this.cfg.ndiName}" page stopped (${details.reason}), loading it again`);
-      setTimeout(() => this.win?.reload(), 1000);
+    this.child.on('error', (err) => history.add(`"${this.cfg.ndiName}" could not start: ${err.message}`));
+    this.gone = new Promise((resolve) => {
+      this.child.once('close', resolve);
+      this.child.once('error', resolve);
     });
-    await this.win.loadURL(`http://127.0.0.1:${PORT}${this.size.url}&ndi=1`);
-
-    // Chromium only paints when something changes; resend the last frame so
-    // receivers keep a steady stream even if the graphics are momentarily still.
-    this.startKeepAlive();
-
-    this.fpsTimer = setInterval(() => {
-      this.fpsActual = this.sentCount;
-      this.sentCount = 0;
-      this.watch();
-    }, 1000);
-    history.add(`"${this.cfg.ndiName}" on (${w}x${h}, ${this.cfg.fps} fps)`);
+    this.gone.then(() => {
+      if (this.stopped) return;
+      history.add(`"${this.cfg.ndiName}" closed unexpectedly, starting it again`);
+      this.last = { ...this.last, running: false, connections: 0, fpsActual: 0, error: 'Starting again' };
+      setTimeout(() => !this.stopped && this.start(), 2000);
+    });
+    this.send();
   }
 
-  onPaint(image) {
-    const { w, h } = this.size;
-    let img = image;
-    const s = img.getSize();
-    if (s.width !== w || s.height !== h) img = img.resize({ width: w, height: h, quality: 'good' });
-    this.lastFrame = img.toBitmap(); // BGRA on macOS / Windows
-    this.lastPaint = Date.now();
-    this.unsent = true;
-    this.send(this.lastFrame);
-  }
-
-  send(data) {
-    if (!this.sender || this.busy) return; // drop frames rather than queueing latency
-    const { w, h } = this.size;
-    this.busy = true;
-    this.unsent = false;
-    this.lastSent = Date.now();
-    this.sender
-      .video({
-        type: 'video',
-        xres: w,
-        yres: h,
-        frameRateN: this.cfg.fps * 1000,
-        frameRateD: 1000,
-        pictureAspectRatio: w / h,
-        fourCC: FourCC.BGRA,
-        frameFormatType: FrameType.Progressive,
-        lineStrideBytes: w * 4,
-        data,
-      })
-      .then(() => {
-        this.sentCount++;
-        this.error = null;
-      })
-      .catch((err) => {
-        this.error = err.message;
-      })
-      .finally(() => {
-        this.busy = false;
-      });
-  }
-
-  // Once a second: notes in the history when frames stop or start again, and when a receiver comes or goes.
-  watch() {
-    const name = `"${this.cfg.ndiName}"`;
-    this.quiet = this.fpsActual ? 0 : this.quiet + 1;
-    if (this.quiet === QUIET_SECONDS) history.add(`${name} stopped sending frames${this.error ? `: ${this.error}` : this.busy ? ': NDI has not taken the last one' : ''}`);
-    if (!this.quiet && this.wasQuiet) history.add(`${name} is sending frames again`);
-    this.wasQuiet = this.quiet >= QUIET_SECONDS || (this.wasQuiet && this.quiet > 0);
-    const receivers = this.sender.connections();
-    if (receivers !== this.receivers) history.add(`${name} has ${receivers} receiver${receivers === 1 ? '' : 's'} (had ${this.receivers})`);
-    this.receivers = receivers;
+  send() {
+    this.child.send({ cfg: this.cfg, port: PORT }, () => {}); // if it has died, 'close' deals with it
   }
 
   setFps(fps) {
     this.cfg.fps = fps;
-    this.win?.webContents.setFrameRate(fps);
-    this.startKeepAlive();
-  }
-
-  startKeepAlive() {
-    const { fps } = this.cfg;
-    clearInterval(this.keepAlive);
-    this.keepAlive = setInterval(() => {
-      if (!this.lastFrame) return;
-      const now = Date.now();
-      const still = !this.unsent && now - this.lastPaint > STILL_AFTER_MS;
-      if (now - this.lastSent > 1000 / (still ? Math.min(STILL_FPS, fps) : fps)) this.send(this.lastFrame);
-    }, Math.round(1000 / fps));
+    this.send();
   }
 
   status() {
-    return {
-      running: !!this.sender && !this.error,
-      name: this.cfg.ndiName,
-      connections: this.sender ? this.sender.connections() : 0,
-      fpsActual: this.fpsActual,
-      error: this.error,
-    };
+    return this.last;
   }
 
+  // Resolves once it is gone, so that its NDI name is free again.
   stop() {
-    clearInterval(this.keepAlive);
-    clearInterval(this.fpsTimer);
-    this.win?.destroy();
-    this.win = null;
-    try {
-      this.sender?.destroy();
-    } catch {
-      // already gone
-    }
-    this.sender = null;
+    this.stopped = true;
+    this.child.kill();
+    return this.gone;
   }
 }
 
@@ -198,19 +78,18 @@ async function reconcile(settings) {
     const cur = outputs[key];
     if (!cfg.enabled) {
       if (cur) {
-        cur.stop();
+        await cur.stop();
         delete outputs[key];
         history.add(`"${cur.cfg.ndiName}" turned off in the settings`);
       }
       continue;
     }
     if (cur && cur.cfg.ndiName !== cfg.ndiName) {
-      cur.stop(); // NDI source names are fixed at creation
+      await cur.stop(); // NDI source names are fixed at creation
       delete outputs[key];
     }
     if (!outputs[key]) {
-      outputs[key] = new NdiOutput(key, cfg);
-      await outputs[key].start();
+      outputs[key] = new Output(key, cfg);
     } else if (outputs[key].cfg.fps !== cfg.fps) {
       outputs[key].setFps(cfg.fps);
     }
@@ -228,9 +107,11 @@ const startHidden = process.argv.includes('--hidden') || app.getLoginItemSetting
 let control = null;
 let tray = null;
 let quitting = false;
-const updater = SERVICE ? null : new Updater();
+const updater = SERVICE || outputKey ? null : new Updater();
 
-if (!app.requestSingleInstanceLock()) {
+if (SIZES[outputKey]) {
+  runOutput(outputKey);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => showControl());

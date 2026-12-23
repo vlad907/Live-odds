@@ -36,6 +36,13 @@
         <label class="toggle"><input type="checkbox" data-key="scores.animate"><span>Animate when a team scores</span></label>
         <label class="toggle"><input type="checkbox" data-key="scores.takeover"><span>Fill the whole screen for goals, touchdowns and runs</span></label>
         <p class="hint">With many games on screen, that happens at most every 30 seconds; other scores animate on their own game. The team logo flies in, or our own artwork if Team logos is off below.</p>
+        <div class="row gap">
+          <select id="testKind" aria-label="What to test">
+            <option value="touchdown">Touchdown</option><option value="fieldgoal">Field goal</option><option value="goal">Goal</option><option value="run">Run</option>
+          </select>
+          <button class="btn small" id="testBtn">Simulate a score</button>
+        </div>
+        <p class="hint" id="testNote">Plays the full-screen animation on every Live Scores screen that is on, marked TEST. The real scores don't change.</p>
       </section>
 
       <section class="panel">

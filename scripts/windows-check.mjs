@@ -38,7 +38,7 @@ async function fps(seconds) {
   const seen = {};
   for (let i = 0; i < seconds; i++) {
     await wait(1000);
-    for (const [k, o] of Object.entries((await state()).outputs)) if (o.running) (seen[k] ??= []).push(o.fpsActual);
+    for (const [k, o] of Object.entries((await state()).outputs)) if (o.running) (seen[k] ??= []).push(o.fpsDrawn ?? o.fpsActual);
   }
   return Object.entries(seen).map(([k, v]) => `${k} ${Math.min(...v)}-${Math.max(...v)}`).join(', ');
 }
@@ -67,7 +67,16 @@ try {
   note(execFileSync('node', ['scripts/ndi-check.js', process.env.RUNNER_TEMP], { encoding: 'utf8' }).trim().replaceAll('\n', '%0A'));
   await set({ outputs: { landscape: { enabled: true }, portrait: { enabled: true }, scoresLandscape: { enabled: true } } });
   await until('five screens at once', (s) => running(s).length === 5);
-  note(`five screens at once: fps ${await fps(20)}`);
+  note(`five screens at once: fps ${await fps(10)}`);
+  for (let i = 0; i < 4; i++) {
+    await fetch(`${API}/test-score`, { method: 'POST' });
+    note(`five screens, during a touchdown: new frames a second ${await fps(5)}`);
+    await wait(1000);
+  }
+  execFileSync('powershell', ['-Command', "Get-CimInstance Win32_Process -Filter \"Name='Live Odds.exe'\" | Where-Object { $_.CommandLine -match '--output=portrait' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"]);
+  await until('a screen that crashed is noticed', (s) => running(s).length === 4, 10000);
+  await until('and comes back', (s) => running(s).length === 5, 30000);
+  note(`history: ${(await (await fetch(`${API}/history`)).text()).trim().split('\n').slice(-3).join(' | ')}`);
 
   // offer the later build from here instead of GitHub
   quit();

@@ -1,6 +1,7 @@
 // The mascot takeover. One world runs across both TVs: the mascot flies over the other
-// team's screen, crosses to its own and lands there. Everything moves by transform and
-// opacity only, which keeps it cheap to draw.
+// team's screen, crosses to its own and lands there. Every frame of every screen is drawn, copied and
+// encoded on one PC, so: only transform and opacity move, nothing uses clip-path or a
+// gradient while it moves, and nothing large keeps moving once the mascot has landed.
 class Celebration {
   // `host` is the W x H stage to play on; `shake` an element in it to rattle on impact.
   constructor(host, W, H, shake = null) {
@@ -54,21 +55,22 @@ class Celebration {
     if (scorer) {
       const field = add('field');
       go(field, [{ transform: `translateX(${-1.1 * W * dir}px)` }, { transform: 'none' }], 300, 560);
-      const rays = add('rays', 'background:repeating-conic-gradient(#fff3 0 9deg, transparent 9deg 18deg);clip-path:circle(50%)');
-      go(rays, [{ transform: 'scale(0)' }, { transform: 'scale(1) rotate(12deg)', offset: 0.1 }, { transform: 'scale(1) rotate(50deg)' }], END - HIT, HIT, 'linear');
+      const wedges = Array.from({ length: 20 }, (_, i) => [i * 18, i * 18 + 9].map((a) => `${100 * Math.cos(a * Math.PI / 180)} ${100 * Math.sin(a * Math.PI / 180)}`).join('L'));
+      const rays = add('rays', '', `<svg viewBox="-100 -100 200 200"><path d="${wedges.map((w) => `M0 0L${w}Z`).join('')}" fill="#fff3"/></svg>`);
+      go(rays, [{ transform: 'scale(0)' }, { transform: 'scale(1) rotate(12deg)' }], 380, HIT);
     } else {
       go(add('dark'), [{ opacity: 0 }, { opacity: 0.62, offset: 0.1 }, { opacity: 0.62, offset: 0.88 }, { opacity: 0 }], END - 500, 500, 'linear');
       shake(520, 60);
     }
     bolts();
 
-    // the mascot, with two ghosts trailing it
+    // the mascot, with a ghost trailing it
     const size = Math.min(W, H) * (W > H ? 0.74 : 0.92);
     const y = H * (W > H ? 0.38 : 0.36) - size / 2;
     const shift = scorer ? -W : 0;
     const x = (k) => dir > 0 ? k * W + shift - size / 2 : W - (k * W + shift) - size / 2;
     const pose = (k, scale, tilt) => `translate(${x(k)}px, ${y}px) rotate(${tilt * dir}deg) scale(${scale})`;
-    for (const [lag, opacity] of [[110, 0.25], [55, 0.45], [0, 1]]) {
+    for (const [lag, opacity] of [[70, 0.4], [0, 1]]) {
       const beast = add('beast', `width:${size}px;height:${size}px;opacity:${opacity}`, art);
       go(beast, [{ transform: pose(-0.6, 1.5, -14) }, { transform: pose(1.5, 1.5, 8) }], HIT - 100, 100 + lag, 'cubic-bezier(.45,0,.9,.7)');
       // done with once it has landed, or left for the other TV
@@ -86,12 +88,12 @@ class Celebration {
       const ring = add('ring', `width:${size}px;height:${size}px;left:${W / 2 - size / 2}px;top:${y}px`);
       go(ring, [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(.5)', opacity: 1, offset: 0.05 }, { transform: 'scale(2.6)', opacity: 0 }], 700, HIT);
       const colors = ['#fff', INK, '#ffd21f', '#fff'];
-      for (let i = 0; i < 30; i++) {
-        const a = (i / 30) * Math.PI * 2;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
         const far = W * (0.32 + ((i * 7) % 10) / 22);
-        const s = 34 + ((i * 13) % 50);
+        const s = 44 + ((i * 13) % 50);
         const [dx, dy] = [Math.cos(a) * far, Math.sin(a) * far * 0.75];
-        go(add('shard', `width:${s}px;height:${s}px;left:${W / 2}px;top:${y + size / 2}px;background:${colors[i % 4]}`), [
+        go(add('shard', `left:${W / 2}px;top:${y + size / 2}px;border-width:0 ${s * 0.4}px ${s}px ${s * 0.6}px;border-bottom-color:${colors[i % 4]}`), [
           { transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.02 },
           { transform: `translate(${dx}px, ${dy}px) rotate(${i * 50}deg)`, opacity: 1, offset: 0.45, easing: 'ease-in' },
           { transform: `translate(${dx * 1.15}px, ${dy + H}px) rotate(${i * 90}deg)`, opacity: 1 },

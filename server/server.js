@@ -97,10 +97,16 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
   wss.on('error', () => {}); // listen errors surface via server.listen below
-  const broadcast = () => {
-    const msg = JSON.stringify(snapshot());
+  const sendAll = (data) => {
+    const msg = JSON.stringify(data);
     for (const c of wss.clients) if (c.readyState === 1) c.send(msg);
   };
+  const broadcast = () => sendAll(snapshot());
+  app.post('/api/test-score', (req, res) => {
+    const test = odds.testScore(req.body?.kind);
+    sendAll({ ...test, game: withArt(test.game) });
+    res.json({ ok: true, team: test.game[test.side].name });
+  });
   wss.on('connection', (ws) => ws.send(JSON.stringify(snapshot())));
   odds.on('update', broadcast);
   settings.on('change', broadcast);
