@@ -140,6 +140,25 @@ ball in the team's color flies in instead. To use your own picture for a team, o
 put it in a `team-art` folder beside `settings.json`, named by league and team
 abbreviation: `nfl-KC.png`, `nhl-SJ.svg`. Square with a transparent background works best.
 
+### A touchdown on every screen
+
+With Bluvu Mosaic on the same PC, a touchdown can sweep across every TV in the place. The feed
+runs ahead of a cable picture by 30 seconds or more, and not always by the same time, so staff
+decide the moment: when the TVs show it, press *Touchdown* in Bluvu Control.
+
+Until then the new score waits, on every screen, so nothing gives the play away. If nobody
+presses, it shows by itself after 45 seconds (*Touchdown on every screen* in the control panel;
+0 shows scores as soon as the feed has them, as before). Goals in hockey and soccer are offered
+too. Field goals, runs and basketball wait the same time but aren't offered.
+
+| Request | What it does |
+|---|---|
+| `GET /api/celebrate` | The touchdowns on offer (`offers`, for 2 minutes each) and whether one is `playing` |
+| `POST /api/celebrate` | `{"id"}` plays that one, `{}` the first on offer, `{"plain": true}` one without a team, `{"test": true}` a pretend one |
+| `DELETE /api/celebrate` | Stops it |
+
+If Mosaic doesn't answer, the score screens play their own animation instead.
+
 ### One game on two TVs
 
 The away team fills one TV and the home team the other. Turn on an *Away team* and a *Home

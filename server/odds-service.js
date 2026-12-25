@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { LEAGUES, canonicalChannel } from './leagues.js';
+import { Moments } from './moments.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
 const FLASH_MS = 8000;
@@ -43,6 +44,7 @@ function team(c) {
     rank: rank && rank < 99 ? rank : null, // AP / CFP ranking (99 = unranked)
     logo: t.logo || '',
     color: t.color ? `#${t.color}` : '#555555',
+    altColor: t.alternateColor ? `#${t.alternateColor}` : '',
     score: c.score ?? null,
     record: record?.summary || '',
   };
@@ -170,6 +172,12 @@ export class OddsService extends EventEmitter {
     // the closing line. id -> { odds, at }
     this.closing = new Map();
     this.closingBusy = false;
+    this.moments = new Moments({
+      holdMs: () => Math.max(0, Number(this.settings.get().everywhere.hold) || 0) * 1000,
+      gameOf: (id) => this.games.get(id),
+      isShown: (g) => this.scoreGames().some((o) => o.id === g.id),
+    });
+    this.moments.on('shown', () => this.emit('update'));
     this.lastUpdate = null;
     this.error = null;
     this.timer = null;
@@ -259,6 +267,7 @@ export class OddsService extends EventEmitter {
       if (prev && (!g.odds || s.demoMode) && prev.odds) g.odds = prev.odds;
       if (!g.odds && g.state === 'post') g.odds = this.closing.get(id)?.odds || null;
       if (prev) g.flash = prev.flash;
+      this.moments.take(g, prev);
       this.trackMoves(g);
     }
 
@@ -437,6 +446,11 @@ export class OddsService extends EventEmitter {
     const test = TEST_SCORES[kind] || TEST_SCORES.touchdown;
     this.testSide = this.testSide === 'home' ? 'away' : 'home';
     return { type: 'test', game: this.splitGame() || demoGames()[0], side: this.testSide, ...test };
+  }
+
+  // The touchdowns staff can play on every screen now, the game on the two-TV screens first.
+  offers() {
+    return this.moments.current([this.splitGame()?.id, ...this.scoreGames().map((g) => g.id)].filter(Boolean));
   }
 
   channelCounts() {

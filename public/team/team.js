@@ -87,7 +87,7 @@
     for (const side of [SIDE, OTHER]) {
       const points = Number(now[side]) - Number(before[side]);
       const mine = side === SIDE;
-      const word = points > 0 && settings.scores.takeover ? shout(game.leagueKey, points) : '';
+      const word = points > 0 && settings.scores.takeover && !game.quiet ? shout(game.leagueKey, points) : '';
       if (word) {
         const { id, leagueKey } = game;
         const team = game[side];

@@ -46,6 +46,17 @@
       </section>
 
       <section class="panel">
+        <h2>Touchdown on every screen</h2>
+        <p class="hint">The score feed runs ahead of the cable picture. A new score waits until staff press Touchdown in Bluvu Control, or until this time is up, so no screen gives it away.</p>
+        <label class="field"><span>Wait for the cable picture <b data-out="everywhere.hold"></b> seconds</span><input type="range" min="0" max="120" step="5" data-key="everywhere.hold"></label>
+        <label class="toggle"><input type="checkbox" data-key="everywhere.auto"><span>Nobody pressed? Play it by itself when the time is up (only for the game on two TVs)</span></label>
+        <label class="field"><span>Mosaic's address</span><input type="text" data-key="everywhere.mosaic"></label>
+        <div id="offers"></div>
+        <button class="btn small" id="everywhereBtn">Try it on every screen</button>
+        <p class="hint" id="everywhereNote">This covers every TV in the place for about 6 seconds, marked TEST.</p>
+      </section>
+
+      <section class="panel">
         <h2>One game on two TVs</h2>
         <p class="hint">The away team fills one TV and the home team the other. Turn on an Away and a Home output above, and hang the away team on the left.</p>
         <label class="field"><span>Game</span><select id="splitGame" data-key="scores.splitGame"></select></label>

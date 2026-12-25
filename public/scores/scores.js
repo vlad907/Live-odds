@@ -231,7 +231,7 @@
         if (more > 0) {
           scoredAt.set(key, Date.now());
           if (settings.scores.animate) {
-            const text = shout(g.leagueKey, more);
+            const text = g.quiet ? '' : shout(g.leagueKey, more); // quiet: every screen is celebrating already
             if (text) bigScores.push({ id: g.id, side, text });
             else pops.push([g.id, side]);
           }

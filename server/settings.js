@@ -38,6 +38,12 @@ export const DEFAULT_SETTINGS = {
     takeover: true, // the big ones fill the whole screen, at most every 30 s where many games show
     splitGame: 'auto', // the game shown across two TVs: a game id, or auto for a live one
   },
+  // A touchdown on every screen Mosaic drives, when staff press the button.
+  everywhere: {
+    hold: 45, // seconds a new score waits for the cable picture before the screens show it by themselves
+    auto: false, // nobody pressed: play it anyway once the hold is up (the game on the two-TV screens only)
+    mosaic: 'http://127.0.0.1:8090', // Bluvu Mosaic, normally on this PC
+  },
   display: {
     style: 'cards', // cards | board (sportsbook-style odds board)
     title: 'LIVE ODDS',

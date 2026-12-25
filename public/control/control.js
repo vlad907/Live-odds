@@ -267,6 +267,21 @@
     await fetch('/api/test-score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: $('testKind').value }) });
   });
 
+  // ---------- a touchdown on every screen ----------
+  async function celebrate(body) {
+    $('everywhereBtn').disabled = true;
+    setTimeout(() => { $('everywhereBtn').disabled = false; }, 7000);
+    const res = await fetch('/api/celebrate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await res.json().catch(() => ({}));
+    $('everywhereNote').textContent = r.error || (r.started ? `Playing on ${r.screens} screen${r.screens === 1 ? '' : 's'}.` : 'One is playing already.');
+  }
+  $('everywhereBtn').addEventListener('click', () => celebrate({ test: true }));
+  $('offers').addEventListener('click', (e) => e.target.dataset.offer && celebrate({ id: e.target.dataset.offer }));
+  function renderOffers() {
+    const html = state.offers.map((o) => `<button class="btn small primary" data-offer="${esc(o.id)}">Play ${esc(o.word.toLowerCase())}: ${esc(o.team)} (${esc(o.score)})</button>`).join('');
+    if ($('offers').innerHTML !== html) $('offers').innerHTML = html;
+  }
+
   $('refreshBtn').addEventListener('click', () => fetch('/api/refresh', { method: 'POST' }));
 
   // ---------- live connection ----------
@@ -278,6 +293,7 @@
       state = msg;
       $('version').textContent = `Version ${state.version}`;
       renderSplit();
+      renderOffers();
       syncInputs(state.settings);
       renderOutputs();
       renderLeagues();

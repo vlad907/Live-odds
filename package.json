@@ -1,6 +1,6 @@
 {
   "name": "live-odds",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Live sports betting odds ticker with GUI control and NDI output (16:9 / 9:16)",
   "main": "electron/main.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "server": "node server/standalone.js",
     "dist:win": "node scripts/fetch-ndi-binaries.mjs win32-x64 && electron-builder --win --x64",
     "dist:mac": "electron-builder --mac",
-    "icon": "electron scripts/make-icon.mjs"
+    "icon": "electron scripts/make-icon.mjs",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "Live Odds",

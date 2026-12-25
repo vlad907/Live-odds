@@ -7,6 +7,7 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { SettingsStore } from './settings.js';
 import { OddsService } from './odds-service.js';
+import { brightColor, logoData, playEverywhere, stopEverywhere } from './everywhere.js';
 import { LEAGUES, COMMON_CHANNELS } from './leagues.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,7 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     allGames: odds.allGames(),
     scoreGames: odds.scoreGames().map(withArt),
     splitGame: withArt(odds.splitGame()),
+    offers: odds.offers(),
     channelCounts: odds.channelCounts(),
     commonChannels: COMMON_CHANNELS,
     leagues: Object.fromEntries(Object.entries(LEAGUES).map(([k, v]) => [k, v.label])),
@@ -107,6 +109,78 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     sendAll({ ...test, game: withArt(test.game) });
     res.json({ ok: true, team: test.game[test.side].name });
   });
+
+  // ---- a touchdown on every screen ----
+  const teamLogo = (team) => {
+    const art = artFiles.get(`${team.leagueKey}-${team.abbr}`.toLowerCase());
+    return art ? path.join(artDir, art) : settings.get().display.showLogos ? team.logo : '';
+  };
+  const teamOf = (offer) => {
+    const game = withArt(odds.games.get(offer.gameId));
+    return game && { ...game[offer.side], leagueKey: game.leagueKey };
+  };
+  const offers = () => {
+    const list = odds.offers();
+    for (const o of list) {
+      const team = teamOf(o);
+      if (team) logoData(teamLogo(team)); // fetched ahead, so the press doesn't wait for it
+    }
+    return list;
+  };
+  let playingUntil = 0;
+  // `offer` null: staff saw one the feed doesn't have yet, so it plays without a team.
+  async function play(offer, test = null) {
+    const what = { word: offer?.word || 'TOUCHDOWN', direction: 'right', ball: true };
+    const team = offer ? teamOf(offer) : test && { ...test.game[test.side], leagueKey: test.game.leagueKey };
+    if (team) {
+      const college = team.leagueKey.startsWith('ncaa');
+      what.name = ((college ? team.location : team.nick) || team.name || team.abbr).toUpperCase() + (test ? ' (TEST)' : '');
+      what.color = brightColor(team);
+      what.logo = await logoData(teamLogo(team));
+      if ((offer || test).side === 'away') what.direction = 'left'; // toward its own TV, as on the two-TV screens
+      what.ball = what.word === 'TOUCHDOWN';
+    }
+    let answer = null;
+    let error = null;
+    try {
+      answer = await playEverywhere(settings.get().everywhere.mosaic, what);
+      playingUntil = Date.now() + (answer.endsInMs || 0);
+    } catch (err) {
+      error = err.message;
+    }
+    // Pressed twice: the first one is still on the screens, and this touchdown stays on offer.
+    if (answer && !answer.started) return { ok: true, started: false };
+    // Without Mosaic the score screens still get their own animation.
+    if (!test) {
+      odds.moments.played(offer, { quiet: !error });
+      odds.emit('update');
+    }
+    return { ok: !error, started: !error, word: what.word, team: what.name || '', screens: answer?.screens ?? 0, ...(error && { error }) };
+  }
+  app.get('/api/celebrate', (_req, res) => res.json({ offers: offers(), playing: Date.now() < playingUntil }));
+  // {}: the touchdown at the top of the list, or a plain one. {"id"}: that one. {"plain": true}: one
+  // without a team. {"test": true}: a pretend one.
+  app.post('/api/celebrate', async (req, res) => {
+    const { id, plain, test } = req.body || {};
+    const list = odds.offers();
+    const offer = test || plain ? null : id ? list.find((o) => o.id === id) : list[0] || null;
+    if (offer === undefined) return res.status(404).json({ error: 'That touchdown is no longer on offer' });
+    const result = await play(offer, test ? odds.testScore('touchdown') : null);
+    res.status(result.ok ? 200 : 502).json(result);
+  });
+  app.delete('/api/celebrate', async (_req, res) => {
+    try {
+      await stopEverywhere(settings.get().everywhere.mosaic);
+      playingUntil = 0;
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(502).json({ error: err.message });
+    }
+  });
+  odds.moments.on('shown', (game, offer) => {
+    if (offer && settings.get().everywhere.auto && game && game.id === odds.splitGame()?.id) play(offer);
+  });
+
   wss.on('connection', (ws) => ws.send(JSON.stringify(snapshot())));
   odds.on('update', broadcast);
   settings.on('change', broadcast);
