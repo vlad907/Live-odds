@@ -7,7 +7,7 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { SettingsStore } from './settings.js';
 import { OddsService } from './odds-service.js';
-import { brightColor, logoData, playEverywhere, stopEverywhere } from './everywhere.js';
+import { brightColor, chooseWall, listWalls, logoData, playEverywhere, wallsWithChoice, stopEverywhere } from './everywhere.js';
 import { LEAGUES, COMMON_CHANNELS } from './leagues.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -143,7 +143,12 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     let answer = null;
     let error = null;
     try {
-      answer = await playEverywhere(settings.get().everywhere.mosaic, what);
+      const { mosaic, walls: chosen } = settings.get().everywhere;
+      answer = await playEverywhere(mosaic, what, chosen);
+      if (chosen.length && answer.started && !answer.canvases) {
+        await stopEverywhere(mosaic); // or the next press would find one playing
+        throw new Error('Mosaic no longer has the walls chosen for the touchdown. Choose them again.');
+      }
       playingUntil = Date.now() + (answer.endsInMs || 0);
     } catch (err) {
       error = err.message;
@@ -157,7 +162,40 @@ export async function startServer({ port = 4777, settingsFile, outputStatus = ()
     }
     return { ok: !error, started: !error, word: what.word, team: what.name || '', screens: answer?.screens ?? 0, ...(error && { error }) };
   }
-  app.get('/api/celebrate', (_req, res) => res.json({ offers: offers(), playing: Date.now() < playingUntil }));
+  // Mosaic's walls and whether it plays on them, asked again every 10 s while somebody looks.
+  let walls = [];
+  let wallsError = '';
+  let wallsAsked = 0;
+  async function loadWalls() {
+    if (Date.now() - wallsAsked < 10000) return;
+    wallsAsked = Date.now();
+    try {
+      walls = await listWalls(settings.get().everywhere.mosaic);
+      wallsError = '';
+    } catch (err) {
+      wallsError = err.message;
+    }
+  }
+  const wallChoice = () => wallsWithChoice(walls, settings.get().everywhere.walls);
+  app.get('/api/walls', async (_req, res) => {
+    await loadWalls();
+    res.json({ walls: wallChoice(), error: wallsError });
+  });
+  // {"id", "on"}: play it on that wall, or not.
+  app.post('/api/walls', async (req, res) => {
+    await loadWalls();
+    const { id, on } = req.body || {};
+    try {
+      settings.update({ everywhere: { walls: chooseWall(wallChoice(), id, on) } });
+      res.json({ walls: wallChoice() });
+    } catch (err) {
+      res.status(409).json({ error: err.message });
+    }
+  });
+  app.get('/api/celebrate', (_req, res) => {
+    loadWalls(); // for the next time: this answer doesn't wait for Mosaic
+    res.json({ offers: offers(), playing: Date.now() < playingUntil, walls: wallChoice() });
+  });
   // {}: the touchdown at the top of the list, or a plain one. {"id"}: that one. {"plain": true}: one
   // without a team. {"test": true}: a pretend one.
   app.post('/api/celebrate', async (req, res) => {

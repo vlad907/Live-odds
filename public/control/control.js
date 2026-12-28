@@ -282,6 +282,19 @@
     if ($('offers').innerHTML !== html) $('offers').innerHTML = html;
   }
 
+  // Which of Mosaic's walls it plays on. The last one stays on.
+  function renderWalls({ walls = [], error = '' }) {
+    const last = walls.filter((w) => w.on).length === 1;
+    $('walls').innerHTML = walls.map((w) => `<label class="toggle"><input type="checkbox" data-wall="${esc(w.id)}" ${w.on ? 'checked' : ''} ${w.on && last ? 'disabled' : ''}><span>${esc(w.name)}</span></label>`).join('') + (error ? `<p class="hint">${esc(error)}</p>` : '');
+  }
+  const loadWalls = () => fetch('/api/walls').then((r) => r.json()).then(renderWalls).catch(() => {});
+  $('walls').addEventListener('change', async (e) => {
+    await fetch('/api/walls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: e.target.dataset.wall, on: e.target.checked }) }).catch(() => {});
+    loadWalls();
+  });
+  loadWalls();
+  setInterval(loadWalls, 5000);
+
   $('refreshBtn').addEventListener('click', () => fetch('/api/refresh', { method: 'POST' }));
 
   // ---------- live connection ----------

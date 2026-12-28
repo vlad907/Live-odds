@@ -36,6 +36,31 @@ export function brightColor(team) {
   return light(team.color) < 28 && light(team.altColor) >= 28 ? team.altColor : team.color;
 }
 
+/** The walls Mosaic drives: [{ id, name }]. */
+export async function listWalls(mosaic) {
+  try {
+    const res = await fetch(new URL('/api/canvases', mosaic), { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()).canvases.map(({ id, name }) => ({ id, name: name || id }));
+  } catch {
+    throw new Error(`Mosaic doesn't answer at ${mosaic}`);
+  }
+}
+
+/** `chosen`: ids, none meaning every wall. One Mosaic no longer has stays listed, so it can be taken off. */
+export function wallsWithChoice(walls, chosen) {
+  const gone = chosen.filter((id) => !walls.some((w) => w.id === id)).map((id) => ({ id, name: `${id} (not in Mosaic now)` }));
+  return [...walls, ...gone].map((w) => ({ ...w, on: !chosen.length || chosen.includes(w.id) }));
+}
+
+/** The ids to keep after switching one wall. Every wall is kept as none, so a wall added later joins in. */
+export function chooseWall(list, id, on) {
+  if (!list.some((w) => w.id === id)) throw new Error('Mosaic has no such wall');
+  const after = list.map((w) => (w.id === id ? { ...w, on: on === true } : w));
+  if (!after.some((w) => w.on)) throw new Error('It has to play on one wall at least');
+  return after.every((w) => w.on) ? [] : after.filter((w) => w.on).map((w) => w.id);
+}
+
 async function ask(mosaic, method, body) {
   let res;
   try {
@@ -52,5 +77,6 @@ async function ask(mosaic, method, body) {
   return answer;
 }
 
-export const playEverywhere = (mosaic, what) => ask(mosaic, 'POST', what);
+/** `walls`: the canvases to play on; none means all. */
+export const playEverywhere = (mosaic, what, walls = []) => ask(mosaic, 'POST', walls.length ? { ...what, canvases: walls } : what);
 export const stopEverywhere = (mosaic) => ask(mosaic, 'DELETE');

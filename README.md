@@ -157,6 +157,10 @@ too. Field goals, runs and basketball wait the same time but aren't offered.
 | `POST /api/celebrate` | `{"id"}` plays that one, `{}` the first on offer, `{"plain": true}` one without a team, `{"test": true}` a pretend one |
 | `DELETE /api/celebrate` | Stops it |
 
+Where Mosaic drives several walls, tick the ones it should play on in the control panel
+or on Bluvu Control's touch panel. `GET /api/walls` lists them, `POST /api/walls` with
+`{"id", "on"}` switches one. In the settings that is `everywhere.walls`, empty for all.
+
 If Mosaic doesn't answer, the score screens play their own animation instead.
 
 ### One game on two TVs
